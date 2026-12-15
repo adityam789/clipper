@@ -2,6 +2,10 @@
 
 Milestones follow [docs/PLAN.md](docs/PLAN.md). Versions are tags on this repo.
 
+## Unreleased
+
+- Tightened the montage writer prompt and its length feedback so small local models produce valid plans; text-plus-stock verified live with Pixabay.
+
 ## v0.6.0 (M1 to M6)
 
 - **M1 Scaffold:** typer CLI, SQLModel tables, YAML config, `clipper doctor`.

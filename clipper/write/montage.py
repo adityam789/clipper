@@ -62,7 +62,7 @@ def system_prompt(cfg: Config) -> str:
     return (PROMPT_DIR / "montage_system.md").read_text().format(
         target_s=f"{cfg.settings.analysis.window_target_s:g}", max_run=cfg.settings.analysis.max_copied_run + 1,
         lo=lo, hi=hi, min_shots=m.min_shots, max_shots=m.max_shots, wps=cfg.settings.analysis.words_per_second,
-        card_chars=m.card_chars,
+        card_chars=m.card_chars, per_beat=max(3, hi // m.min_shots),
     )
 
 
@@ -86,16 +86,20 @@ def check_montage(draft: MontageDraft, source_text: str, cfg: Config, max_shots:
         problems.append(f"write between {m.min_shots} and {max_shots} beats; you wrote {n_shots}")
     for i, shot in enumerate(draft.shots, start=1):
         if len(re.findall(r"[.!?]+(?=\s|$)", shot.say)) != 1 or not re.search(r"[.!?][\"')”’]*$", shot.say):
-            problems.append(f"beat {i} must be exactly one sentence ending in . ! or ?  (got: \"{shot.say[:60]}\")")
+            problems.append(
+                f"beat {i} must be exactly one sentence (a complete one) ending in . ! or ?, with no extra words after it "
+                f"(got: \"{shot.say[:80]}\"). Merge or drop the extra sentence, or move a fragment to \"text\""
+            )
         if len(shot.text) > m.card_chars:
             problems.append(f"beat {i} card text is {len(shot.text)} characters; keep it to {m.card_chars} or fewer")
     narration = " ".join(s.say for s in draft.shots)
     n = len(_words(narration))
     lo, hi = narration_budget(cfg)
     if n > hi:
-        problems.append(f"the narration is {n} words; cut it to at most {hi}")
+        per = ", ".join(f"beat {i}: {len(_words(sh.say))}" for i, sh in enumerate(draft.shots, start=1))
+        problems.append(f"the narration is {n} words ({per}); cut it to at most {hi}, which means removing {n - hi} word(s)")
     elif n < lo:
-        problems.append(f"the narration is only {n} words; write at least {lo}")
+        problems.append(f"the narration is only {n} words; write at least {lo}, which means adding {lo - n} word(s)")
     if draft.shots and len(_words(draft.shots[0].say)) > 14:
         problems.append("beat 1 (the hook) must be 12 words or fewer")
     run = longest_shared_run(narration, source_text)
