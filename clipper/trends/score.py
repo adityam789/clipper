@@ -9,6 +9,7 @@ from datetime import datetime
 from pydantic import BaseModel
 
 from clipper.config import Niche
+from clipper.guards import match_phrase
 from clipper.trends import TrendItem
 
 STOPWORDS = frozenset(
@@ -97,8 +98,7 @@ def tag_niche(text: str, hints: list[str], niches: list[Niche]) -> str | None:
 
 
 def blocked_by(text: str, blocklist: list[str]) -> str | None:
-    low = text.lower()
-    return next((b for b in blocklist if b in low), None)
+    return match_phrase(text, blocklist)
 
 
 def rank_topics(

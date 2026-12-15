@@ -286,7 +286,7 @@ def test_make_montage_plan_gives_up_after_max_attempts(cfg):
 
 
 def test_sensitive_topics_are_skipped_by_keyword_and_by_the_model(cfg):
-    with pytest.raises(SensitiveTopicError, match="sensitive keyword"):
+    with pytest.raises(SensitiveTopicError, match="tragedy keyword .shooting."):
         run_plan(cfg, scripted_llm(GOOD), topic_title="Mass shooting suspect named")
     with pytest.raises(SensitiveTopicError, match="medical"):
         run_plan(cfg, scripted_llm({**GOOD, "sensitive": True, "sensitive_reason": "medical advice"}))

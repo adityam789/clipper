@@ -13,9 +13,11 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from clipper.analyze.scenes import Scene
 from clipper.config import Config
+from clipper.guards import find_sensitive, sensitive_message
 from clipper.gather.rules import source_cap
 from clipper.models import Asset, ClipPlan, Segment
 from clipper.write.llm import LLMFn, parse_json_object
+from clipper.write.similarity import similarity_problem
 from clipper.write.planner import (
     PROMPT_DIR, PlanError, SensitiveTopicError, _describe, _words, longest_shared_run, ungrounded_terms, word_budget,
 )
@@ -78,7 +80,9 @@ def user_prompt(topic: str, reading: list[tuple[str, str]], footage: list[Asset]
     return "\n".join(lines)
 
 
-def check_montage(draft: MontageDraft, source_text: str, cfg: Config, max_shots: int) -> list[str]:
+def check_montage(
+    draft: MontageDraft, source_text: str, cfg: Config, max_shots: int, history: list[str] | None = None,
+) -> list[str]:
     m = cfg.settings.montage
     problems: list[str] = []
     n_shots = len(draft.shots)
@@ -105,6 +109,9 @@ def check_montage(draft: MontageDraft, source_text: str, cfg: Config, max_shots:
     run = longest_shared_run(narration, source_text)
     if run > cfg.settings.analysis.max_copied_run:
         problems.append(f"{run} consecutive words are copied from the reading material; rewrite them in your own words")
+    g = cfg.settings.guards
+    if (msg := similarity_problem(narration, history or [], g.similarity_threshold, g.opening_words, g.opening_window)):
+        problems.append(msg)
     extra = ungrounded_terms(narration, source_text)
     if extra:
         problems.append(
@@ -185,12 +192,11 @@ def assign_shots(
 def make_montage_plan(
     *, topic_title: str, reading: list[tuple[str, str]], footage: list[Asset], scenes: dict[int, list[Scene]],
     llm: LLMFn, cfg: Config, mode: str, topic_id: int | None, style_id: str | None = None, allow_sensitive: bool = False,
-    blocked: dict[int, list[tuple[float, float]]] | None = None,
+    blocked: dict[int, list[tuple[float, float]]] | None = None, history: list[str] | None = None,
 ) -> ClipPlan:
-    haystack = " ".join([topic_title, *(t for t, _ in reading)]).lower()
-    hit = next((b for b in cfg.blocklist if b in haystack), None)
+    hit = find_sensitive(" ".join([topic_title, *(t for t, _ in reading)]), cfg)
     if hit and not allow_sensitive:
-        raise SensitiveTopicError(f"matched sensitive keyword '{hit}' (guard 7). Pass --allow-sensitive to override.")
+        raise SensitiveTopicError(sensitive_message(hit))
 
     max_shots = min(cfg.settings.montage.max_shots, 2 * len(footage) + 3)
     system = system_prompt(cfg)
@@ -202,7 +208,7 @@ def make_montage_plan(
         raw = llm(system, user)
         try:
             draft = MontageDraft.model_validate(parse_json_object(raw))
-            problems = check_montage(draft, source_text, cfg, max_shots)
+            problems = check_montage(draft, source_text, cfg, max_shots, history)
         except (ValueError, ValidationError) as exc:
             problems, draft = [_describe(exc)], None
         if draft is not None and not problems:
@@ -213,6 +219,9 @@ def make_montage_plan(
         raise PlanError(f"no valid montage plan after {cfg.settings.llm.max_attempts} attempts. Last problems: {'; '.join(problems)}")
     if draft.sensitive and not allow_sensitive:
         raise SensitiveTopicError(draft.sensitive_reason or "the model flagged this topic as sensitive (guard 7)")
+    final = find_sensitive(" ".join([draft.title, *(s.say for s in draft.shots)]), cfg)
+    if final and not allow_sensitive:
+        raise SensitiveTopicError(f"the written script {sensitive_message(final)}")
 
     wps = cfg.settings.analysis.words_per_second
     r = cfg.settings.render

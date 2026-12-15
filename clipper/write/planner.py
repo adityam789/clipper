@@ -14,8 +14,10 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from clipper.analyze.candidates import Candidate
 from clipper.config import Config
+from clipper.guards import find_sensitive, sensitive_message
 from clipper.models import ClipPlan, Segment
 from clipper.write.llm import LLMFn, parse_json_object
+from clipper.write.similarity import similarity_problem
 
 PROMPT_DIR = Path(__file__).parent / "prompts"
 
@@ -146,7 +148,9 @@ def user_prompt(
     return "\n".join(lines)
 
 
-def check_draft(draft: PlanDraft, candidates: list[Candidate], source_text: str, cfg: Config) -> list[str]:
+def check_draft(
+    draft: PlanDraft, candidates: list[Candidate], source_text: str, cfg: Config, history: list[str] | None = None,
+) -> list[str]:
     """Problems with a schema-valid draft, phrased as instructions back to the model."""
     problems: list[str] = []
     cand = next((c for c in candidates if c.id == draft.candidate), None)
@@ -166,6 +170,10 @@ def check_draft(draft: PlanDraft, candidates: list[Candidate], source_text: str,
             f"{run} consecutive words are copied from the source; rewrite in your own words, "
             "add your own take instead of repeating what is said"
         )
+    g = cfg.settings.guards
+    voiceover = f"{draft.hook} {draft.script}"
+    if (msg := similarity_problem(voiceover, history or [], g.similarity_threshold, g.opening_words, g.opening_window)):
+        problems.append(msg)
     extra = ungrounded_terms(f"{draft.hook} {draft.script}", source_text)
     if extra:
         problems.append(
@@ -188,16 +196,16 @@ def make_plan(
     topic_id: int | None = None,
     style_id: str | None = None,
     allow_sensitive: bool = False,
+    history: list[str] | None = None,
 ) -> ClipPlan:
     """Ask the LLM for a plan, validate it, and return an unsaved ClipPlan row."""
     if not candidates:
         raise PlanError("no candidate windows: the source is too short or has no usable audio")
 
     # Keyword guard before spending an LLM call: titles and the shortlisted text only.
-    haystack = " ".join([title, *(c.text for c in candidates)]).lower()
-    hit = next((b for b in cfg.blocklist if b in haystack), None)
+    hit = find_sensitive(" ".join([title, *(c.text for c in candidates)]), cfg)
     if hit and not allow_sensitive:
-        raise SensitiveTopicError(f"matched sensitive keyword '{hit}' (guard 7). Pass --allow-sensitive to override.")
+        raise SensitiveTopicError(sensitive_message(hit))
 
     system = system_prompt(cfg)
     base_user = user_prompt(title, creator, description, candidates, cfg)
@@ -208,7 +216,7 @@ def make_plan(
         raw = llm(system, user)
         try:
             draft = PlanDraft.model_validate(parse_json_object(raw))
-            problems = check_draft(draft, candidates, source_text, cfg)
+            problems = check_draft(draft, candidates, source_text, cfg, history)
         except (ValueError, ValidationError) as exc:
             problems = [_describe(exc)]
             draft = None
@@ -224,6 +232,9 @@ def make_plan(
 
     if draft.sensitive and not allow_sensitive:
         raise SensitiveTopicError(draft.sensitive_reason or "the model flagged this moment as a sensitive topic (guard 7)")
+    final = find_sensitive(f"{draft.title} {draft.hook} {draft.script}", cfg)
+    if final and not allow_sensitive:
+        raise SensitiveTopicError(f"the written script {sensitive_message(final)}")
 
     chosen = next(c for c in candidates if c.id == draft.candidate)
     return ClipPlan(

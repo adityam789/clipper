@@ -11,6 +11,7 @@ from clipper import __version__
 from clipper.cli_util import slugify
 from clipper.config import get_config
 from clipper.db import SchemaOutOfDate, get_engine, init_db
+from clipper.guards import DailyCapReached
 from clipper.system import MissingDependency, ffmpeg_has_filter, require_ffmpeg
 
 app = typer.Typer(
@@ -98,6 +99,7 @@ def render(
     crop: str = typer.Option(None, help="center | face (default from settings)."),
     out: Path = typer.Option(None, help="Output MP4 (default: data/out/<date>/<slug>.mp4)."),
     plan_id: int = typer.Option(None, help="Rerender a saved ClipPlan instead of passing the flags above."),
+    ignore_cap: bool = typer.Option(False, help="Render even if the daily clip cap is reached."),
 ) -> None:
     """Render one 1080x1920 clip: from a video + window + script, or from a saved --plan-id."""
     from clipper.edit.compose import RenderSpec, render_clip
@@ -107,7 +109,7 @@ def render(
     cfg, engine = _engine()
     try:
         if plan_id is not None:
-            clip, result = render_plan(cfg, engine, plan_id, voice=voice, crop_mode=crop)
+            clip, result = render_plan(cfg, engine, plan_id, voice=voice, crop_mode=crop, ignore_cap=ignore_cap)
             typer.echo(f"clip {clip.id} saved (pending review)")
             return _show_result(result)
         if video is None or start is None or end is None or not script:
@@ -119,7 +121,7 @@ def render(
             credit=credit, style_id=style, voice=voice, crop_mode=crop,
         )
         _show_result(render_clip(spec, cfg, out, cfg.paths.work / f"render-{slug}"))
-    except (ValueError, KeyError, NotImplementedError) as exc:
+    except (ValueError, KeyError, NotImplementedError, DailyCapReached) as exc:
         raise fail(str(exc)) from exc
 
 
@@ -135,6 +137,8 @@ def make(
     provider: str = typer.Option(None, help="LLM provider override: gemini | groq | ollama."),
     plan_only: bool = typer.Option(False, help="Stop after writing the plan (render later with --plan-id)."),
     allow_sensitive: bool = typer.Option(False, help="Override the sensitive-topic guard."),
+    allow_similar: bool = typer.Option(False, help="Skip the similarity check against recent clips."),
+    ignore_cap: bool = typer.Option(False, help="Render even if the daily clip cap is reached."),
 ) -> None:
     """URL (or file) to finished clip: gather, analyze, write, render. Review before posting."""
     from clipper import pipeline
@@ -177,6 +181,7 @@ def make(
         step(f"write ({cfg.settings.llm.provider}: {cfg.settings.llm.models.get(cfg.settings.llm.provider)})")
         plan = pipeline.plan_asset(
             cfg, engine, asset, analysis, make_llm(cfg.settings.llm), style_id=style, allow_sensitive=allow_sensitive,
+            allow_similar=allow_similar,
         )
         seg = plan.parsed_segments()[0]
         typer.echo(f"plan {plan.id}: window {seg.start:.1f}-{seg.end:.1f}s\n  title: {plan.title}\n  hook:  {plan.hook}\n  take:  {plan.script}")
@@ -185,12 +190,12 @@ def make(
             return
 
         step("render")
-        clip, result = pipeline.render_plan(cfg, engine, plan.id, crop_mode=crop)
+        clip, result = pipeline.render_plan(cfg, engine, plan.id, crop_mode=crop, ignore_cap=ignore_cap)
         typer.echo(f"clip {clip.id} saved with review_status=pending. Watch it before posting anywhere.")
         _show_result(result)
     except SensitiveTopicError as exc:
         raise fail(f"skipped, sensitive topic: {exc}", 2) from exc
-    except (PlanError, LLMError, SourceTooLong, ValueError, KeyError, FileNotFoundError, NotImplementedError) as exc:
+    except (PlanError, LLMError, SourceTooLong, DailyCapReached, ValueError, KeyError, FileNotFoundError, NotImplementedError) as exc:
         raise fail(str(exc)) from exc
     except (DownloadError, EdgeTTSException, FFmpegError, RuntimeError) as exc:
         raise fail(f"{exc.__class__.__name__}: {exc}") from exc
@@ -274,6 +279,8 @@ def plan(
     provider: str = typer.Option(None, help="LLM provider override: gemini | groq | ollama."),
     include_standard: bool = typer.Option(False, help="Also use footage under the default YouTube license (5s cap, needs your own clearance)."),
     allow_sensitive: bool = typer.Option(False, help="Override the sensitive-topic guard."),
+    allow_similar: bool = typer.Option(False, help="Skip the similarity check against recent clips."),
+    ignore_cap: bool = typer.Option(False, help="Render even if the daily clip cap is reached."),
     render_now: bool = typer.Option(False, "--render", help="Render the clip right after writing the plan."),
 ) -> None:
     """Write a multi-shot clip plan (montage or text-plus-stock) for a gathered topic, optionally render it."""
@@ -295,7 +302,7 @@ def plan(
         typer.secho(f"==> write ({cfg.settings.llm.provider}: {cfg.settings.llm.models.get(cfg.settings.llm.provider)})",
                     fg=typer.colors.CYAN, err=True)
         p = pipeline.plan_topic(cfg, engine, topic, make_llm(cfg.settings.llm), mode=mode, style_id=style,
-                                allow_sensitive=allow_sensitive, include_standard=include_standard)
+                                allow_sensitive=allow_sensitive, include_standard=include_standard, allow_similar=allow_similar)
         typer.echo(f"plan {p.id} ({p.mode}, {len(p.segments)} shots)\n  title: {p.title}")
         beats = [p.hook, *pipeline_sentences(p.script)]
         for i, (beat, seg) in enumerate(zip(beats, p.segments), start=1):
@@ -305,15 +312,29 @@ def plan(
             typer.echo(f"render it with: clipper render --plan-id {p.id}")
             return
         typer.secho("==> render", fg=typer.colors.CYAN, err=True)
-        clip, result = pipeline.render_plan(cfg, engine, p.id)
+        clip, result = pipeline.render_plan(cfg, engine, p.id, ignore_cap=ignore_cap)
         typer.echo(f"clip {clip.id} saved with review_status=pending. Watch it before posting anywhere.")
         _show_result(result)
     except SensitiveTopicError as exc:
         raise fail(f"skipped, sensitive topic: {exc}", 2) from exc
-    except (PlanError, LLMError, ThirdPartyLimit, ValueError, KeyError, FileNotFoundError) as exc:
+    except (PlanError, LLMError, ThirdPartyLimit, DailyCapReached, ValueError, KeyError, FileNotFoundError) as exc:
         raise fail(str(exc.args[0]) if isinstance(exc, KeyError) else str(exc)) from exc
     except (EdgeTTSException, FFmpegError, RuntimeError) as exc:
         raise fail(f"{exc.__class__.__name__}: {exc}") from exc
+
+
+@app.command()
+def guards() -> None:
+    """Show the originality guards' current state: style rotation, daily cap, similarity history."""
+    from clipper import guards as g
+
+    cfg, engine = _engine()
+    s = cfg.settings.guards
+    made = g.clips_last_24h(engine)
+    typer.echo(f"daily cap:   {made} of {s.daily_cap} clips in the last 24 hours" + ("  (REACHED)" if s.daily_cap and made >= s.daily_cap else ""))
+    typer.echo(f"next style:  {g.pick_style(cfg, engine)}  (rotation {'on' if s.rotate_styles else 'off'}; styles: {', '.join(x.id for x in cfg.styles)})")
+    typer.echo(f"similarity:  new scripts are compared with {len(g.recent_scripts(cfg, engine))} recent clips (window {s.similarity_window}, threshold {s.similarity_threshold})")
+    typer.echo("sensitive:   " + ", ".join(f"{cat} ({len(p)})" for cat, p in cfg.blocklist_categories.items()))
 
 
 def pipeline_sentences(text: str) -> list[str]:

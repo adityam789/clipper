@@ -134,6 +134,17 @@ class MontageSettings(BaseModel):
     card_chars: int = 28  # on-screen text card limit
 
 
+class GuardSettings(BaseModel):
+    """Originality guards 4, 5 and 7 (see clipper/guards.py)."""
+
+    rotate_styles: bool = True  # guard 4: least recently used style when none is chosen
+    similarity_window: int = 50  # guard 5: compare a new script with this many recent clips
+    similarity_threshold: float = 0.5  # cosine of content words and word pairs; higher is looser
+    opening_words: int = 3  # a new script may not open like one of the last `opening_window` clips
+    opening_window: int = 10
+    daily_cap: int = 5  # guard 5: clips made per rolling 24 hours (YouTube allows about 6 uploads a day)
+
+
 class Settings(BaseModel):
     llm: LLMSettings = Field(default_factory=LLMSettings)
     voice: VoiceSettings = Field(default_factory=VoiceSettings)
@@ -142,10 +153,11 @@ class Settings(BaseModel):
     download: DownloadSettings = Field(default_factory=DownloadSettings)
     gather: GatherSettings = Field(default_factory=GatherSettings)
     montage: MontageSettings = Field(default_factory=MontageSettings)
+    guards: GuardSettings = Field(default_factory=GuardSettings)
 
 
 class Style(BaseModel):
-    """One caption/title look. Rotated per clip (full rotation logic arrives in M7)."""
+    """One caption/title look. Rotated per clip (clipper/guards.py `pick_style`)."""
 
     id: str
     font: str = "Arial Black"
@@ -180,7 +192,8 @@ class Config(BaseModel):
     paths: Paths
     settings: Settings
     styles: list[Style]
-    blocklist: list[str] = Field(default_factory=list)  # sensitive-topic phrases (guard 7)
+    blocklist: list[str] = Field(default_factory=list)  # sensitive-topic phrases, all categories (guard 7)
+    blocklist_categories: dict[str, list[str]] = Field(default_factory=dict)  # category -> phrases
     niches: list[Niche] = Field(default_factory=list)
     sources: SourceToggles = Field(default_factory=SourceToggles)
 
@@ -211,10 +224,15 @@ def load_config(root: Path | None = None) -> Config:
     raw_styles = _read_yaml(paths.config / "styles.yaml").get("styles") or [{"id": "default"}]
     styles = [Style.model_validate(s) for s in raw_styles]
     niche_file = _read_yaml(paths.config / "niches.yaml")
-    blocklist = [str(b).lower() for b in niche_file.get("blocklist") or []]
+    raw_block = niche_file.get("blocklist") or []
+    if isinstance(raw_block, dict):  # category -> phrases
+        categories = {str(k): [str(b).lower() for b in v or []] for k, v in raw_block.items()}
+    else:  # a plain list, the pre-M7 format
+        categories = {"other": [str(b).lower() for b in raw_block]}
+    blocklist = [b for phrases in categories.values() for b in phrases]
     niches = [Niche(id=name, **(body or {})) for name, body in (niche_file.get("niches") or {}).items()]
     sources = SourceToggles.model_validate(niche_file.get("sources") or {})
-    return Config(paths=paths, settings=settings, styles=styles, blocklist=blocklist, niches=niches, sources=sources)
+    return Config(paths=paths, settings=settings, styles=styles, blocklist=blocklist, blocklist_categories=categories, niches=niches, sources=sources)
 
 
 @lru_cache(maxsize=1)

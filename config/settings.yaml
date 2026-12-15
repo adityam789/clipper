@@ -38,3 +38,10 @@ gather:
   cc_download: 1
   stock_results: 3          # per provider
   stock_download: 2
+
+guards:
+  rotate_styles: true       # guard 4: use the least recently used style (and its voice) when none is chosen
+  similarity_window: 50     # guard 5: compare a new script with the last N clips that were not rejected
+  similarity_threshold: 0.5 # 0 to 1; lower is stricter
+  opening_words: 3          # a script may not start with the same N words as one of the last 10 clips
+  daily_cap: 5              # guard 5: clips per rolling 24 hours (override with --ignore-cap)

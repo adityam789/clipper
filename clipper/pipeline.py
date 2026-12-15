@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
 
+from clipper import guards
 from clipper.analyze.candidates import Candidate, build_candidates
 from clipper.analyze.loudness import loudness_profile
 from clipper.analyze.frames import slate_ranges
@@ -265,13 +266,15 @@ def analyze_asset(cfg: Config, asset: Asset, whisper_model=None) -> Analysis:
 
 def plan_asset(
     cfg: Config, engine: Engine, asset: Asset, analysis: Analysis, llm: LLMFn,
-    *, style_id: str | None = None, allow_sensitive: bool = False,
+    *, style_id: str | None = None, allow_sensitive: bool = False, allow_similar: bool = False,
 ) -> ClipPlan:
+    style_id = style_id or guards.pick_style(cfg, engine)  # guard 4
     plan = make_plan(
         title=asset.title or "", creator=asset.creator, description=asset.description or "",
         candidates=usable_candidates(cfg, asset, analysis.candidates), transcript_text=analysis.transcript.text,
         llm=llm, cfg=cfg,
         asset_id=asset.id, topic_id=asset.topic_id, style_id=style_id, allow_sensitive=allow_sensitive,
+        history=None if allow_similar else guards.recent_scripts(cfg, engine),  # guard 5
     )
     with session_scope(engine) as s:
         s.add(plan)
@@ -301,7 +304,7 @@ def eligible_footage(assets: list[Asset], *, stock_only: bool, include_standard:
 
 def plan_topic(
     cfg: Config, engine: Engine, topic_id: int, llm: LLMFn, *, mode: str = "auto", style_id: str | None = None,
-    allow_sensitive: bool = False, include_standard: bool = False,
+    allow_sensitive: bool = False, include_standard: bool = False, allow_similar: bool = False,
 ) -> ClipPlan:
     """Write a multi-shot plan from the assets gathered for a topic.
 
@@ -340,7 +343,8 @@ def plan_topic(
     }
     plan = make_montage_plan(
         blocked=blocked, topic_title=title, reading=_reading(assets), footage=footage, scenes=scenes, llm=llm, cfg=cfg, mode=mode,
-        topic_id=topic_id, style_id=style_id, allow_sensitive=allow_sensitive,
+        topic_id=topic_id, style_id=style_id or guards.pick_style(cfg, engine), allow_sensitive=allow_sensitive,
+        history=None if allow_similar else guards.recent_scripts(cfg, engine),
     )
     with session_scope(engine) as s:
         s.add(plan)
@@ -351,8 +355,10 @@ def plan_topic(
 
 def render_plan(
     cfg: Config, engine: Engine, plan_id: int, *, synth: Synthesizer | None = None,
-    voice: str | None = None, crop_mode: str | None = None, out_dir: Path | None = None,
+    voice: str | None = None, crop_mode: str | None = None, out_dir: Path | None = None, ignore_cap: bool = False,
 ) -> tuple[Clip, RenderResult]:
+    if not ignore_cap:
+        guards.check_daily_cap(cfg, engine)  # guard 5
     with Session(engine) as s:
         plan = s.get(ClipPlan, plan_id)
         if plan is None:

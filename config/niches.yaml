@@ -22,23 +22,53 @@ niches:
       - https://www.sciencedaily.com/rss/top/science.xml
     keywords: [nasa, space, telescope, black hole, planet, mars, moon, physics, species, fossil, climate, ocean, asteroid, rocket]
 
-# Crude keyword stopgap (substring match); the real sensitive-topic filter is M7.
+# Sensitive-topic phrases by category (guard 7). Matched as whole words, allowing a short suffix
+# ("invest" matches "invested" and "investor", not "investigation"). A hit skips the topic; pass
+# --allow-sensitive to override. The writer also flags sensitive topics itself (see plan_system.md).
 blocklist:
-  - shooting
-  - killed
-  - death toll
-  - massacre
-  - diagnosis
-  - cancer
-  - lawsuit
-  - indicted
-  - stock market
-  - crypto crash
-  - drug
-  - vaccine
-  - disease
-  - surgery
-  - fda
-  - invest
-  - sentenced
-  - suicide
+  tragedy:
+    - shooting
+    - shooter
+    - killed
+    - massacre
+    - death toll
+    - murder
+    - suicide
+    - terror attack
+    - hostage
+    - mass casualty
+    - fatal
+    - dies
+    - died
+  health:
+    - diagnosis
+    - cancer
+    - vaccine
+    - disease
+    - surgery
+    - fda
+    - outbreak
+    - symptom
+    - medication
+    - clinical trial
+    - drug
+    - overdose
+  finance:
+    - stock market
+    - stock price
+    - crypto crash
+    - invest
+    - ipo
+    - interest rate
+    - bankruptcy
+    - earnings
+    - price target
+    - financial advice
+  legal:
+    - lawsuit
+    - indicted
+    - sentenced
+    - verdict
+    - arrested
+    - supreme court
+    - settlement
