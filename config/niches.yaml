@@ -1,0 +1,44 @@
+# Niches, feeds and the sensitive-topic blocklist. Used by `clipper trends` (M4) and the guards (M7).
+# Originality guard 7: skip tragedies, health, finance and legal news by default.
+# Feed URLs are public RSS; if one breaks, `clipper trends` warns and carries on.
+
+sources:
+  hn: true          # Hacker News front page (Firebase API, no key)
+  wikipedia: true   # most-viewed articles, day over day growth (no key)
+  youtube: true     # videos.list chart=mostPopular; skipped unless YT_API_KEY is set
+  reddit: true      # needs REDDIT_CLIENT_ID + REDDIT_CLIENT_SECRET (free app); public JSON is often blocked
+
+niches:
+  tech:
+    subreddits: [technology, gadgets, Futurology]
+    rss:
+      - https://feeds.arstechnica.com/arstechnica/index
+      - https://www.theverge.com/rss/index.xml
+    keywords: [ai, chip, chips, robot, robots, launch, software, app, gpu, quantum, battery, startup, openai, apple, google, nvidia]
+  science:
+    subreddits: [science, space]
+    rss:
+      - https://www.nasa.gov/feed/
+      - https://www.sciencedaily.com/rss/top/science.xml
+    keywords: [nasa, space, telescope, black hole, planet, mars, moon, physics, species, fossil, climate, ocean, asteroid, rocket]
+
+# Crude keyword stopgap (substring match); the real sensitive-topic filter is M7.
+blocklist:
+  - shooting
+  - killed
+  - death toll
+  - massacre
+  - diagnosis
+  - cancer
+  - lawsuit
+  - indicted
+  - stock market
+  - crypto crash
+  - drug
+  - vaccine
+  - disease
+  - surgery
+  - fda
+  - invest
+  - sentenced
+  - suicide

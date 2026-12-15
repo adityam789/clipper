@@ -1,0 +1,25 @@
+# Caption and title styles. Clips rotate through these so they are not
+# near-identical templates (rotation logic lands in M7; for now pick with --style).
+styles:
+  - id: bold-yellow
+    font: Arial Black
+    text_color: "#FFFFFF"
+    highlight_color: "#FFD400"
+    voice: en-US-AndrewNeural
+  - id: clean-cyan
+    font: Helvetica Neue
+    font_size: 80
+    text_color: "#FFFFFF"
+    highlight_color: "#3DE0FF"
+    outline: 6
+    uppercase: false
+    bold: true
+    voice: en-US-AriaNeural
+  - id: loud-pink
+    font: Impact
+    font_size: 96
+    text_color: "#FFFFFF"
+    highlight_color: "#FF4D8D"
+    outline: 8
+    caption_margin_v: 600
+    voice: en-US-GuyNeural

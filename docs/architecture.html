@@ -1,0 +1,610 @@
+<title>Clipper Build Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: one scrolling engineering sheet. Hero and progress track, then HLD, LLD, milestones, gaps.
+   Status is encoded three ways (symbol, label, color) and the clip timeline uses a film-ruler motif. */
+:root {
+  --bg: #F3F6F8;
+  --surface: #FFFFFF;
+  --surface-2: #EAF0F4;
+  --ink: #13202B;
+  --muted: #55677A;
+  --line: #D5DEE6;
+  --accent: #1B64E0;
+  --accent-soft: #DCE8FB;
+  --built: #12805A;
+  --built-soft: #D8F0E6;
+  --next: #A86600;
+  --next-soft: #FBEBC8;
+  --todo: #6C7A89;
+  --todo-soft: #E3E8ED;
+  --warn: #C23A3A;
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0C1319; --surface: #131C24; --surface-2: #1A2530; --ink: #E5ECF2; --muted: #93A3B3; --line: #27343F;
+    --accent: #6AA9FF; --accent-soft: #1B2D47; --built: #45CC93; --built-soft: #143426; --next: #F2B84B;
+    --next-soft: #3A2D12; --todo: #8493A2; --todo-soft: #222D37; --warn: #FF7A7A; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0C1319; --surface: #131C24; --surface-2: #1A2530; --ink: #E5ECF2; --muted: #93A3B3; --line: #27343F;
+  --accent: #6AA9FF; --accent-soft: #1B2D47; --built: #45CC93; --built-soft: #143426; --next: #F2B84B;
+  --next-soft: #3A2D12; --todo: #8493A2; --todo-soft: #222D37; --warn: #FF7A7A; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font: 15px/1.55 var(--font-body);
+  padding-block: 28px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; letter-spacing: -0.01em; }
+h1 { font-size: clamp(34px, 6vw, 52px); line-height: 1.05; font-weight: 700; }
+h2 { font-size: 26px; font-weight: 600; line-height: 1.2; }
+h3 { font-size: 17px; font-weight: 600; }
+p { margin: 0; }
+code, .mono { font-family: var(--font-mono); font-size: 0.88em; }
+code { background: var(--surface-2); padding: 1px 6px; border-radius: 4px; }
+.eyebrow { font: 500 12px/1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.lede { color: var(--muted); max-width: 68ch; }
+section { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.head { display: flex; flex-direction: column; gap: 8px; }
+
+nav { display: flex; flex-wrap: wrap; gap: 6px 18px; font: 500 13px var(--font-mono); }
+nav a { color: var(--muted); text-decoration: none; padding: 4px 0; border-bottom: 1px solid transparent; }
+nav a:hover, nav a:focus-visible { color: var(--accent); border-color: var(--accent); outline: none; }
+
+/* status chips */
+.chip { display: inline-flex; align-items: center; gap: 5px; font: 500 11.5px/1 var(--font-mono); padding: 4px 8px; border-radius: 999px; white-space: nowrap; }
+.chip.built { background: var(--built-soft); color: var(--built); }
+.chip.next { background: var(--next-soft); color: var(--next); }
+.chip.todo { background: var(--todo-soft); color: var(--todo); }
+.chip.part { background: var(--accent-soft); color: var(--accent); }
+
+/* hero */
+.hero { display: flex; flex-direction: column; gap: 22px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.stat b { font: 600 28px/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+.stat span { color: var(--muted); font-size: 13px; }
+.track { display: grid; grid-template-columns: repeat(13, 1fr); gap: 4px; }
+.track div { height: 34px; border-radius: 5px; display: grid; place-items: center; font: 500 11px var(--font-mono); background: var(--todo-soft); color: var(--todo); }
+.track .b { background: var(--built); color: #fff; }
+.track .n { background: var(--next-soft); color: var(--next); outline: 2px solid var(--next); outline-offset: -2px; }
+:root[data-theme="dark"] .track .b { color: #07140E; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .track .b { color: #07140E; } }
+.phases { display: grid; gap: 4px; font: 500 12px var(--font-mono); color: var(--muted); }
+.phases span { border-top: 1px solid var(--line); padding-top: 6px; }
+.phases { grid-template-columns: 8fr 3fr 2fr; }
+@media (max-width: 560px) { .track div { font-size: 9px; height: 28px; } .phases { font-size: 10px; } }
+
+/* HLD pipeline */
+.pipe { display: grid; grid-template-columns: repeat(auto-fit, minmax(188px, 1fr)); gap: 12px; counter-reset: st; }
+.stage { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px; position: relative; min-width: 0; }
+.stage.built { border-top: 3px solid var(--built); }
+.stage.part { border-top: 3px solid var(--accent); }
+.stage.todo { border-top: 3px dashed var(--todo); background: transparent; }
+.stage .n { font: 500 12px var(--font-mono); color: var(--muted); }
+.stage h3 { font-size: 16px; }
+.stage p { font-size: 13.5px; color: var(--muted); }
+.stage .cmd { margin-top: auto; }
+.store { background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
+.store b { font: 600 14px var(--font-display); }
+.store span { font: 400 12.5px var(--font-mono); color: var(--muted); }
+.loop { font: 400 13px var(--font-mono); color: var(--muted); border-left: 2px solid var(--line); padding-left: 12px; }
+
+.cols3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.card p { color: var(--muted); font-size: 14px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag { font: 400 12px var(--font-mono); padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); background: var(--surface); }
+
+/* package map */
+.pkgs { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.pkg { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.pkg header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.pkg header b { font: 600 14px var(--font-mono); }
+.pkg header span { font: 400 12px var(--font-mono); color: var(--muted); }
+.pkg ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.pkg li { display: grid; grid-template-columns: 14px 128px 1fr; gap: 8px; font-size: 13px; align-items: baseline; }
+.pkg li i { font-style: normal; font-size: 11px; }
+.pkg li.b i { color: var(--built); } .pkg li.t i { color: var(--todo); } .pkg li.t { color: var(--muted); }
+.pkg li code { background: none; padding: 0; color: var(--ink); overflow-wrap: anywhere; }
+.pkg li.t code { color: var(--muted); }
+.pkg li span { color: var(--muted); }
+@media (max-width: 420px) { .pkg li { grid-template-columns: 14px 1fr; } .pkg li span { grid-column: 2; } }
+
+.loc { display: flex; flex-direction: column; gap: 6px; }
+.loc div { display: grid; grid-template-columns: 96px 1fr 56px; gap: 10px; align-items: center; font: 400 12.5px var(--font-mono); }
+.loc .bar { height: 14px; background: var(--accent); border-radius: 3px; min-width: 2px; }
+.loc .bar.t { background: var(--todo); opacity: 0.55; }
+.loc em { font-style: normal; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* diagrams */
+.scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+svg.er { display: block; min-width: 760px; width: 100%; height: auto; }
+svg.er text { font-family: var(--font-mono); font-size: 11.5px; fill: var(--ink); }
+svg.er .t-head { font-family: var(--font-display); font-size: 14px; font-weight: 600; }
+svg.er .t-mut { fill: var(--muted); }
+svg.er .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.2; }
+svg.er .hd { fill: var(--surface-2); }
+svg.er .live .hd { fill: var(--built-soft); }
+svg.er .dash .box { stroke-dasharray: 5 4; stroke: var(--todo); }
+svg.er .edge { stroke: var(--muted); stroke-width: 1.4; fill: none; }
+svg.er .edge.soft { stroke-dasharray: 5 4; stroke: var(--accent); }
+svg.er .arrow { fill: var(--muted); }
+svg.er .arrow.soft { fill: var(--accent); }
+svg.er .lbl { font-size: 10.5px; fill: var(--muted); }
+svg.er .lbl.soft { fill: var(--accent); }
+
+/* clip timeline */
+.tl { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 10px; overflow-x: auto; }
+.tl-in { min-width: 640px; display: flex; flex-direction: column; gap: 8px; }
+.ruler { position: relative; height: 22px; border-bottom: 1px solid var(--line); margin-left: 84px; }
+.ruler i { position: absolute; bottom: 0; width: 1px; height: 7px; background: var(--muted); }
+.ruler i.big { height: 12px; }
+.ruler b { position: absolute; top: -1px; transform: translateX(-50%); font: 400 10.5px var(--font-mono); color: var(--muted); }
+.lane { display: grid; grid-template-columns: 76px 1fr; gap: 8px; align-items: center; }
+.lane > label { font: 500 11px var(--font-mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.strip { position: relative; height: 40px; }
+.seg { position: absolute; top: 0; bottom: 0; border-radius: 5px; padding: 4px 8px; font: 400 11.5px/1.25 var(--font-mono); overflow: hidden; display: flex; flex-direction: column; justify-content: center; border: 1px solid var(--line); background: var(--surface-2); }
+.seg.s1 { background: var(--accent-soft); border-color: var(--accent); }
+.seg.s2 { background: var(--built-soft); border-color: var(--built); }
+.seg.s3 { background: var(--next-soft); border-color: var(--next); }
+.seg small { color: var(--muted); font-size: 10.5px; }
+.seg.full { left: 0; right: 0; background: transparent; border-style: dashed; justify-content: center; }
+.cut { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--ink); opacity: 0.55; }
+.meter { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.meter div { display: grid; grid-template-columns: 170px 1fr 70px; gap: 10px; align-items: center; font: 400 12px var(--font-mono); color: var(--muted); }
+.meter .rail { height: 10px; background: var(--surface-2); border-radius: 3px; overflow: hidden; }
+.meter .rail i { display: block; height: 100%; background: var(--accent); }
+.meter em { font-style: normal; text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) { .meter div { grid-template-columns: 1fr 70px; } .meter .rail { grid-column: 1 / -1; order: 3; } }
+
+/* render tabs */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tabs button { font: 500 13px var(--font-mono); padding: 8px 14px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 8px; cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.panel[hidden] { display: none !important; }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; }
+.steps li { position: relative; padding: 0 0 14px 26px; font-size: 13.5px; }
+.steps li::before { content: ""; position: absolute; left: 5px; top: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+.steps li::after { content: ""; position: absolute; left: 9px; top: 16px; bottom: -2px; width: 1px; background: var(--line); }
+.steps li:last-child::after { display: none; }
+.steps li b { font-weight: 600; }
+.steps li span { display: block; color: var(--muted); font: 400 12px var(--font-mono); margin-top: 2px; overflow-wrap: anywhere; }
+
+/* tables */
+.tbl { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 640px; }
+th { text-align: left; font: 500 11.5px var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+td { padding: 11px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+td.k { font-weight: 500; min-width: 190px; }
+td small { display: block; color: var(--muted); margin-top: 2px; font-size: 12.5px; }
+
+/* milestones */
+.ms { display: flex; flex-direction: column; gap: 8px; }
+.m { display: grid; grid-template-columns: 54px 1fr auto; gap: 14px; align-items: start; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+.m.next { border-color: var(--next); }
+.m > b { font: 600 15px var(--font-mono); padding-top: 1px; }
+.m h3 { font-size: 15.5px; }
+.m p { color: var(--muted); font-size: 13.5px; margin-top: 2px; }
+.m code { display: inline-block; margin-top: 6px; }
+.m ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 13.5px; }
+.phase-label { font: 500 12px var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 10px 2px 0; }
+@media (max-width: 560px) { .m { grid-template-columns: 44px 1fr; } .m .chip { grid-column: 2; justify-self: start; } }
+
+.gaps { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.gap { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+.gap h3 { font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.gap p { color: var(--muted); font-size: 13.5px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.dot.hi { background: var(--warn); } .dot.mid { background: var(--next); } .dot.lo { background: var(--todo); }
+
+.tests { display: flex; flex-direction: column; gap: 6px; }
+.tests div { display: grid; grid-template-columns: 150px 1fr 34px; gap: 10px; align-items: center; font: 400 12.5px var(--font-mono); }
+.tests .bar { height: 14px; background: var(--built); border-radius: 3px; }
+.tests em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) { .tests div { grid-template-columns: 112px 1fr 30px; } .loc div { grid-template-columns: 74px 1fr 48px; } }
+footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 16px; }
+@media (prefers-reduced-motion: no-preference) { .bar, .rail i { transition: width .4s ease; } }
+</style>
+
+<div class="wrap">
+
+<header class="hero">
+  <div class="head">
+    <span class="eyebrow">Design and status sheet · state of the repo on 13 Dec 2026</span>
+    <h1>Clipper</h1>
+    <p class="lede">A laptop-first Python CLI that turns what is trending in the last one to three days into 5 to 10 second vertical clips for YouTube Shorts and Instagram Reels. Every clip carries an original script, a voiceover, burned-in captions and an on-screen source credit. It is a commentary studio, not a repost bot, and it runs on a $0 stack.</p>
+  </div>
+  <nav aria-label="Sections">
+    <a href="#hld">High-level design</a><a href="#lld">Low-level design</a><a href="#guards">Originality guards</a>
+    <a href="#milestones">Milestones</a><a href="#left">What is left</a><a href="#health">Tests, code, keys</a>
+  </nav>
+  <div class="stats">
+    <div class="stat"><b>6 of 13</b><span>milestones built (M1 to M6)</span></div>
+    <div class="stat"><b>153</b><span>tests, all offline, all passing</span></div>
+    <div class="stat"><b>3,850</b><span>lines of source, 2,090 of tests</span></div>
+    <div class="stat"><b>$0</b><span>per month, free tiers and local models</span></div>
+  </div>
+  <div>
+    <div class="track" role="img" aria-label="Milestones M1 to M6 built, M7 next, M8 to M13 planned">
+      <div class="b">M1</div><div class="b">M2</div><div class="b">M3</div><div class="b">M4</div><div class="b">M5</div><div class="b">M6</div>
+      <div class="n">M7</div><div>M8</div><div>M9</div><div>M10</div><div>M11</div><div>M12</div><div>M13</div>
+    </div>
+    <div class="phases" style="margin-top:8px"><span>Phases 1 and 2: trend to reviewed clip</span><span>Phase 3: publish</span><span>Phase 4: learn</span></div>
+  </div>
+</header>
+
+<!-- ===================== HLD ===================== -->
+<section id="hld">
+  <div class="head">
+    <span class="eyebrow">High-level design</span>
+    <h2>How a trend becomes a clip</h2>
+    <p class="lede">Ten stages in a line. Each is its own module with a typed input and output, reads and writes the one SQLite file plus the <code>data/</code> folder, and can be rerun alone. A human approves every clip before anything is published.</p>
+  </div>
+
+  <div class="pipe">
+    <div class="stage built"><span class="n">1 · M4</span><h3>Trend radar</h3><span class="chip built">✓ built</span>
+      <p>Hacker News, Wikipedia pageviews, RSS, Reddit and YouTube most-popular, ranked by velocity and by how many sources agree.</p><code class="cmd">clipper trends</code></div>
+    <div class="stage part"><span class="n">2 · M7</span><h3>Topic filter</h3><span class="chip part">◐ partial</span>
+      <p>A keyword blocklist drops sensitive topics today. The LLM classifier and embedding dedupe come in M7.</p><code class="cmd">clipper topics</code></div>
+    <div class="stage built"><span class="n">3 · M5</span><h3>Gatherer</h3><span class="chip built">✓ built</span>
+      <p>Article text, Creative Commons video and Pexels or Pixabay stock. Every asset records its license, and per-license caps limit borrowed seconds.</p><code class="cmd">clipper gather</code></div>
+    <div class="stage built"><span class="n">4 · M3</span><h3>Understanding</h3><span class="chip built">✓ built</span>
+      <p>Whisper transcript, scene cuts, loudness peaks and a slate detector shortlist the moments worth using.</p><code class="cmd">inside make / plan</code></div>
+    <div class="stage built"><span class="n">5 · M3, M6</span><h3>Writer</h3><span class="chip built">✓ built</span>
+      <p>The LLM returns a JSON plan: hook, take, cards, title. Checks for copied runs, invented facts and word budget reject weak drafts and send them back.</p><code class="cmd">clipper plan</code></div>
+    <div class="stage built"><span class="n">6 · M2</span><h3>Voice</h3><span class="chip built">✓ built</span>
+      <p>edge-tts narration with word-level timings that drive the captions and the cuts. Kokoro and Piper are the planned offline backups.</p><code class="cmd">edge-tts</code></div>
+    <div class="stage built"><span class="n">7 · M2, M6</span><h3>Editor</h3><span class="chip built">✓ built</span>
+      <p>ffmpeg builds 1080×1920 H.264: reframe, duck the source, burn captions, title, cards and credit.</p><code class="cmd">clipper render</code></div>
+    <div class="stage todo"><span class="n">8 · M8</span><h3>Review queue</h3><span class="chip todo">○ planned</span>
+      <p>A local page to watch, edit the hook, approve or reject and re-render. Until then every clip waits as <code>pending</code>.</p></div>
+    <div class="stage todo"><span class="n">9 · M9 to M11</span><h3>Publisher</h3><span class="chip todo">○ planned</span>
+      <p>YouTube upload with the synthetic-content flag, Instagram Reels through the Graph API, and a scheduler.</p></div>
+    <div class="stage todo"><span class="n">10 · M12</span><h3>Analytics</h3><span class="chip todo">○ planned</span>
+      <p>Views and average view percentage after 48 hours and 7 days, fed back into niche and hook choices.</p></div>
+  </div>
+
+  <div class="loop">Feedback loop (planned): analytics weights stage 1 niches and stage 5 hook styles by what retains viewers.</div>
+  <div class="store"><b>One state store</b><span>data/clipper.db (SQLite)</span><span>data/raw/&lt;topic&gt;/ downloads and articles</span><span>data/work/ transcripts, scenes, captions</span><span>data/out/&lt;date&gt;/ final MP4 + JSON sidecar</span></div>
+
+  <div class="cols3">
+    <div class="card"><span class="chip built">✓ built · M3</span><h3>Single source</h3>
+      <p>The best 5 to 10 second window from one long video, picked from transcript, cuts and loudness, with the voiceover on top.</p><code>clipper make --url …</code></div>
+    <div class="card"><span class="chip built">✓ built · M6</span><h3>Montage</h3>
+      <p>Three to five shots cut to the sentences of the narration, mixing licensed video and stock. Source audio is ducked to 15%.</p><code>clipper plan --topic 22 --render</code></div>
+    <div class="card"><span class="chip part">◐ built, not run live · M6</span><h3>Text plus stock</h3>
+      <p>The zero-risk fallback: stock footage and animated text cards only, narration as the whole soundtrack. Needs a Pexels or Pixabay key.</p><code>clipper plan --mode text-stock</code></div>
+  </div>
+
+  <div>
+    <div class="eyebrow" style="margin-bottom:8px">Free stack</div>
+    <div class="chips">
+      <span class="tag">Python 3.12 + uv</span><span class="tag">typer</span><span class="tag">SQLModel / SQLite</span><span class="tag">pydantic v2</span>
+      <span class="tag">ffmpeg + libass</span><span class="tag">faster-whisper</span><span class="tag">PySceneDetect</span><span class="tag">OpenCV</span>
+      <span class="tag">yt-dlp</span><span class="tag">trafilatura</span><span class="tag">feedparser</span><span class="tag">httpx</span>
+      <span class="tag">edge-tts</span><span class="tag">Ollama qwen2.5:7b</span><span class="tag">Gemini / Groq (switch)</span>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== LLD ===================== -->
+<section id="lld">
+  <div class="head">
+    <span class="eyebrow">Low-level design</span>
+    <h2>Package map</h2>
+    <p class="lede">One package, <code>clipper/</code>. Solid rows exist and are tested. Faded rows are planned files from the build plan.</p>
+  </div>
+
+  <div class="pkgs">
+    <div class="pkg"><header><b>trends/</b><span>M4 · 497 lines</span></header><ul>
+      <li class="b"><i>●</i><code>radar.py</code><span>collect, rank, save topics</span></li>
+      <li class="b"><i>●</i><code>score.py</code><span>per-source rank, clustering, niche tags</span></li>
+      <li class="b"><i>●</i><code>hn · wiki · rss</code><span>collectors, each raises SourceError</span></li>
+      <li class="b"><i>●</i><code>reddit · youtube</code><span>OAuth app and API key</span></li>
+      <li class="t"><i>○</i><code>gtrends.py</code><span>pytrends, skipped as fragile</span></li></ul></div>
+    <div class="pkg"><header><b>gather/</b><span>M5 · 395 lines</span></header><ul>
+      <li class="b"><i>●</i><code>articles.py</code><span>trafilatura text extraction</span></li>
+      <li class="b"><i>●</i><code>video.py</code><span>yt-dlp, CC search via YouTube API</span></li>
+      <li class="b"><i>●</i><code>stock.py</code><span>Pexels and Pixabay</span></li>
+      <li class="b"><i>●</i><code>license.py · rules.py</code><span>credit lines, per-license second caps</span></li></ul></div>
+    <div class="pkg"><header><b>analyze/</b><span>M3, M6 · 380 lines</span></header><ul>
+      <li class="b"><i>●</i><code>transcribe.py</code><span>faster-whisper on ffmpeg-decoded audio</span></li>
+      <li class="b"><i>●</i><code>scenes.py</code><span>PySceneDetect cuts</span></li>
+      <li class="b"><i>●</i><code>loudness.py</code><span>ebur128 peaks, voice gain</span></li>
+      <li class="b"><i>●</i><code>candidates.py</code><span>shortlist 5 to 10 s windows</span></li>
+      <li class="b"><i>●</i><code>frames.py</code><span>detect text-slate scenes</span></li></ul></div>
+    <div class="pkg"><header><b>write/</b><span>M3, M6 · 585 lines</span></header><ul>
+      <li class="b"><i>●</i><code>llm.py</code><span>Gemini, Groq, Ollama switch</span></li>
+      <li class="b"><i>●</i><code>planner.py</code><span>single-window plan and guards</span></li>
+      <li class="b"><i>●</i><code>montage.py</code><span>beats, footage assignment</span></li>
+      <li class="b"><i>●</i><code>prompts/*.md</code><span>plan and montage system prompts</span></li>
+      <li class="t"><i>○</i><code>similarity.py</code><span>last-50 embedding check, M7</span></li></ul></div>
+    <div class="pkg"><header><b>voice/ and edit/</b><span>M2, M6 · 730 lines</span></header><ul>
+      <li class="b"><i>●</i><code>voice/edge.py</code><span>narration plus word timings</span></li>
+      <li class="b"><i>●</i><code>edit/compose.py</code><span>single-window render</span></li>
+      <li class="b"><i>●</i><code>edit/montage.py</code><span>multi-shot render, cut timing</span></li>
+      <li class="b"><i>●</i><code>captions · reframe</code><span>ASS karaoke, center or face crop</span></li>
+      <li class="t"><i>○</i><code>kokoro.py · piper.py</code><span>offline voices</span></li></ul></div>
+    <div class="pkg"><header><b>top level</b><span>1,261 lines</span></header><ul>
+      <li class="b"><i>●</i><code>cli.py</code><span>doctor, render, make, trends, topics, gather, plan</span></li>
+      <li class="b"><i>●</i><code>pipeline.py</code><span>one function per stage</span></li>
+      <li class="b"><i>●</i><code>models.py · db.py</code><span>six tables, schema guard</span></li>
+      <li class="b"><i>●</i><code>config.py</code><span>settings.yaml, styles.yaml, niches.yaml</span></li>
+      <li class="t"><i>○</i><code>review/ publish/ analytics/</code><span>empty packages, M8 to M12</span></li></ul></div>
+  </div>
+
+  <div class="head" style="margin-top:12px"><h3>Data model</h3>
+    <p class="lede">Six SQLModel tables in one SQLite file. Upload and Metric exist in the schema but nothing writes to them until publishing and analytics are built. A plan's segments point back at assets, so every borrowed second can be traced to a license.</p></div>
+  <div class="scroll">
+  <svg class="er" viewBox="0 0 880 490" role="img" aria-label="Entity diagram: Topic has Assets and ClipPlans; ClipPlan has Clips; Clip has Uploads; Upload has Metrics; plan segments reference assets">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="arrow"/></marker>
+      <marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="arrow soft"/></marker>
+    </defs>
+    <g class="live"><rect class="box" x="20" y="20" width="210" height="152" rx="8"/><path class="hd" d="M20 28a8 8 0 0 1 8-8h194a8 8 0 0 1 8 8v16H20z"/>
+      <text class="t-head" x="34" y="38">Topic</text>
+      <text x="34" y="62">id · title · niche</text><text x="34" y="80">sources[] (urls)</text><text x="34" y="98">score · first_seen</text><text x="34" y="116">status</text><text class="t-mut" x="34" y="138">new | approved | skipped</text><text class="t-mut" x="34" y="156">| used</text></g>
+    <g class="live"><rect class="box" x="340" y="20" width="230" height="188" rx="8"/><path class="hd" d="M340 28a8 8 0 0 1 8-8h214a8 8 0 0 1 8 8v16H340z"/>
+      <text class="t-head" x="354" y="38">Asset</text>
+      <text x="354" y="62">id · topic_id (FK)</text><text x="354" y="80">kind: article | video | stock</text><text x="354" y="98">license: cc-by | pd | pexels</text><text x="354" y="116">  pixabay | local | standard</text><text x="354" y="134">  | reference</text><text x="354" y="152">creator · title · description</text><text x="354" y="170">url · local_path · duration</text></g>
+    <g class="live"><rect class="box" x="20" y="250" width="230" height="212" rx="8"/><path class="hd" d="M20 258a8 8 0 0 1 8-8h214a8 8 0 0 1 8 8v16H20z"/>
+      <text class="t-head" x="34" y="268">ClipPlan</text>
+      <text x="34" y="292">id · topic_id (FK)</text><text x="34" y="310">mode: single | montage</text><text x="34" y="328">  | text_stock</text><text x="34" y="346">hook · script</text><text x="34" y="364">on_screen_text[]</text><text x="34" y="382">segments[{asset_id,start,end}]</text><text x="34" y="400">title · description</text><text x="34" y="418">hashtags[] · style_id</text><text class="t-mut" x="34" y="444">voiceover = hook + script</text></g>
+    <g class="live"><rect class="box" x="340" y="250" width="230" height="124" rx="8"/><path class="hd" d="M340 258a8 8 0 0 1 8-8h214a8 8 0 0 1 8 8v16H340z"/>
+      <text class="t-head" x="354" y="268">Clip</text>
+      <text x="354" y="292">id · plan_id (FK)</text><text x="354" y="310">path · duration</text><text x="354" y="328">review_status</text><text class="t-mut" x="354" y="346">pending | approved | rejected</text><text x="354" y="364">reviewer_note</text></g>
+    <g class="dash"><rect class="box" x="650" y="250" width="210" height="100" rx="8"/><path class="hd" d="M650 258a8 8 0 0 1 8-8h194a8 8 0 0 1 8 8v16H650z"/>
+      <text class="t-head" x="664" y="268">Upload</text>
+      <text x="664" y="292">id · clip_id (FK)</text><text x="664" y="310">platform: youtube | instagram</text><text x="664" y="328">platform_id · posted_at</text></g>
+    <g class="dash"><rect class="box" x="650" y="380" width="210" height="100" rx="8"/><path class="hd" d="M650 388a8 8 0 0 1 8-8h194a8 8 0 0 1 8 8v16H650z"/>
+      <text class="t-head" x="664" y="398">Metric</text>
+      <text x="664" y="422">id · upload_id (FK) · day</text><text x="664" y="440">views · likes · subs_gained</text><text x="664" y="458">avg_view_pct</text></g>
+    <path class="edge" d="M230 70 H336" marker-end="url(#ar)"/><text class="lbl" x="252" y="62">1 : many</text>
+    <path class="edge" d="M125 172 V246" marker-end="url(#ar)"/><text class="lbl" x="134" y="214">1 : many</text>
+    <path class="edge" d="M250 312 H336" marker-end="url(#ar)"/><text class="lbl" x="258" y="304">1 : many</text>
+    <path class="edge" d="M570 312 H646" marker-end="url(#ar)"/><text class="lbl" x="578" y="304">1 : many</text>
+    <path class="edge" d="M755 350 V376" marker-end="url(#ar)"/><text class="lbl" x="764" y="368">1 : many</text>
+    <path class="edge soft" d="M240 250 C 260 226, 380 242, 400 212" marker-end="url(#ar2)"/><text class="lbl soft" x="414" y="236">segments[].asset_id</text>
+  </svg>
+  </div>
+  <div class="chips"><span class="tag">solid outline = written by built stages</span><span class="tag">dashed outline = schema only, unused until M9 and M12</span><span class="tag">no migrations: init_db stops with SchemaOutOfDate if a column is missing</span></div>
+
+  <div class="head" style="margin-top:12px"><h3>One real clip, to scale</h3>
+    <p class="lede">The 9.1 second NASA Roman Space Telescope montage from the latest live run. Cuts land 0.08 s before each sentence is spoken, and the whole clip is one Creative Commons asset.</p></div>
+  <div class="tl"><div class="tl-in">
+    <div class="ruler" aria-hidden="true">
+      <i class="big" style="left:0%"></i><b style="left:0%">0s</b>
+      <i class="big" style="left:11%"></i><b style="left:11%">1</b><i class="big" style="left:22%"></i><b style="left:22%">2</b>
+      <i class="big" style="left:33%"></i><b style="left:33%">3</b><i class="big" style="left:44%"></i><b style="left:44%">4</b>
+      <i class="big" style="left:55%"></i><b style="left:55%">5</b><i class="big" style="left:66%"></i><b style="left:66%">6</b>
+      <i class="big" style="left:77%"></i><b style="left:77%">7</b><i class="big" style="left:88%"></i><b style="left:88%">8</b>
+      <i class="big" style="left:99%"></i><b style="left:99%">9</b>
+    </div>
+    <div class="lane"><label>Footage</label><div class="strip">
+      <div class="seg s1" style="left:0%;width:26.9%"><span>shot 1</span><small>asset 5 · 2.4 s</small></div>
+      <div class="seg s2" style="left:26.9%;width:32.1%"><span>shot 2</span><small>asset 5 · 2.9 s</small></div>
+      <div class="seg s3" style="left:59%;width:41%"><span>shot 3</span><small>asset 5 · 3.7 s</small></div>
+      <div class="cut" style="left:26.9%"></div><div class="cut" style="left:59%"></div></div></div>
+    <div class="lane"><label>Narration</label><div class="strip">
+      <div class="seg s1" style="left:2.7%;width:23%"><span>First images shockingly detailed!</span></div>
+      <div class="seg s2" style="left:27.7%;width:30.5%"><span>10 billion pixels unveil cosmic secrets!</span></div>
+      <div class="seg s3" style="left:59.9%;width:34.6%"><span>Roman could spot 100,000 new exoplanets!</span></div></div></div>
+    <div class="lane"><label>Cards</label><div class="strip">
+      <div class="seg" style="left:0.5%;width:25.8%"><span>SHOCKING!</span></div>
+      <div class="seg" style="left:27.5%;width:31%"><span>BILLION PIXELS</span></div>
+      <div class="seg" style="left:59.5%;width:39.5%"><span>100,000+ EXOPLANETS</span></div></div></div>
+    <div class="lane"><label>Overlays</label><div class="strip"><div class="seg full"><span>title on top · word-by-word captions · credit: “Footage: US Gazette (CC BY)”</span></div></div></div>
+    <div class="meter">
+      <div><span>borrowed from asset 5</span><span class="rail"><i style="width:90.8%"></i></span><em>9.1 / 10 s</em></div>
+      <div><span>clip total (all assets)</span><span class="rail"><i style="width:75.7%"></i></span><em>9.1 / 12 s</em></div>
+    </div>
+  </div></div>
+
+  <div class="head" style="margin-top:12px"><h3>Render internals</h3><p class="lede">Both renderers are single ffmpeg filter graphs run with the work folder as cwd, so the <code>ass</code> filter needs no path escaping.</p></div>
+  <div class="tabs" role="tablist" aria-label="Render mode">
+    <button role="tab" id="t-single" aria-selected="true" aria-controls="p-single">Single window</button>
+    <button role="tab" id="t-multi" aria-selected="false" aria-controls="p-multi">Montage</button>
+    <button role="tab" id="t-text" aria-selected="false" aria-controls="p-text">Text plus stock</button>
+  </div>
+  <div class="panel" id="p-single" role="tabpanel" aria-labelledby="t-single">
+    <div class="card"><h3>Picture</h3><ol class="steps">
+      <li><b>Cut</b><span>-ss start -t window, window ≤ license cap (10 s, 5 s standard)</span></li>
+      <li><b>Reframe</b><span>crop to 9:16 around the face or center</span></li>
+      <li><b>Scale</b><span>1080×1920, lanczos, setsar=1, 30 fps</span></li>
+      <li><b>Hold</b><span>tpad clones the last frame if the voice outruns the footage</span></li>
+      <li><b>Burn</b><span>ass=captions.ass: title, credit, karaoke words</span></li></ol></div>
+    <div class="card"><h3>Sound</h3><ol class="steps">
+      <li><b>Duck source</b><span>volume=0.15 on the original audio</span></li>
+      <li><b>Voice</b><span>measured gain toward −16 LUFS, alimiter 0.89, adelay 250 ms</span></li>
+      <li><b>Mix</b><span>amix normalize=0, then afade out over 0.3 s</span></li>
+      <li><b>Encode</b><span>libx264 crf 20 high profile, AAC 192k, faststart</span></li></ol></div>
+  </div>
+  <div class="panel" id="p-multi" role="tabpanel" aria-labelledby="t-multi" hidden>
+    <div class="card"><h3>Picture</h3><ol class="steps">
+      <li><b>Beats</b><span>shot i covers sentence i of hook + script</span></li>
+      <li><b>Cut times</b><span>first word of each sentence + 0.25 s delay − 0.08 s lead, shots ≥ 0.9 s</span></li>
+      <li><b>Budget</b><span>shots of one asset share its license cap, then the 12 s clip total; scaled down together</span></li>
+      <li><b>Per shot</b><span>crop, scale, fps, tpad for any held frames</span></li>
+      <li><b>Join</b><span>concat=n=K:v=1:a=0, then burn captions and animated cards</span></li></ol></div>
+    <div class="card"><h3>Sound</h3><ol class="steps">
+      <li><b>Per-shot audio</b><span>apad to the shot length; silent stock gets anullsrc so sync holds</span></li>
+      <li><b>Duck</b><span>concat the shot audio, volume=0.15</span></li>
+      <li><b>Voice and mix</b><span>same chain as single window</span></li></ol></div>
+  </div>
+  <div class="panel" id="p-text" role="tabpanel" aria-labelledby="t-text" hidden>
+    <div class="card"><h3>Picture</h3><ol class="steps">
+      <li><b>Footage</b><span>stock only (Pexels or Pixabay); licensed video is excluded</span></li>
+      <li><b>Cuts and budget</b><span>same beat timing and caps as montage</span></li>
+      <li><b>Cards</b><span>1.5× size pop-in text per beat, the main visual</span></li></ol></div>
+    <div class="card"><h3>Sound</h3><ol class="steps">
+      <li><b>Narration only</b><span>no source audio, no amix: the voice is the whole soundtrack</span></li>
+      <li><b>Why it is zero-risk</b><span>nothing from a third-party channel is on screen or in the audio</span></li></ol></div>
+  </div>
+</section>
+
+<!-- ===================== GUARDS ===================== -->
+<section id="guards">
+  <div class="head">
+    <span class="eyebrow">Originality guards</span>
+    <h2>What keeps a clip monetizable</h2>
+    <p class="lede">These eight rules respond to YouTube’s July 2026 inauthentic-content policy and Instagram’s original-content rules. They never get weakened to make a feature work.</p>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>Guard</th><th>Status</th><th>Where it is enforced</th></tr></thead>
+    <tbody>
+    <tr><td class="k">1 · Original hook and take<small>never a summary of the source</small></td><td><span class="chip built">✓ built</span></td><td>Planner rejects runs of 6+ copied words, names and numbers that are not in the sources, and word counts outside the budget. The model retries with the exact problems.</td></tr>
+    <tr><td class="k">2 · Voiceover carries the clip<small>source audio ducked or cut</small></td><td><span class="chip built">✓ built</span></td><td>Source at 15% in single and montage renders; text-plus-stock drops it entirely.</td></tr>
+    <tr><td class="k">3 · Few seconds, credited, license recorded</td><td><span class="chip built">✓ built</span></td><td><code>Asset.license</code> on every row. Caps: 10 s per asset for CC-BY, public domain, stock and local; 5 s standard; 3 s unknown; 12 s per clip. Enforced when planning, in <code>render_plan</code> and again inside the renderers. Credit line burned on screen.</td></tr>
+    <tr><td class="k">4 · Rotating styles</td><td><span class="chip part">◐ partial</span></td><td>Three caption styles in <code>styles.yaml</code>, chosen with <code>--style</code>. Automatic rotation is M7.</td></tr>
+    <tr><td class="k">5 · Similarity check and daily cap</td><td><span class="chip next">● next · M7</span></td><td>Not built. Plan: embedding similarity against the last 50 scripts, plus a per-day clip cap.</td></tr>
+    <tr><td class="k">6 · Human approves every clip</td><td><span class="chip part">◐ partial</span></td><td>Every render is saved <code>review_status=pending</code>. No publisher exists yet, so nothing can post. The review page arrives in M8.</td></tr>
+    <tr><td class="k">7 · Skip sensitive topics, no imitation voices</td><td><span class="chip part">◐ partial</span></td><td>Keyword blocklist at the radar and planner, plus an LLM <code>sensitive</code> flag. The blocklist is crude (a name with no context can slip through). Voices are stock neural voices, not real people.</td></tr>
+    <tr><td class="k">8 · Synthetic-content flag</td><td><span class="chip todo">○ planned · M9</span></td><td>Set at upload when AI visuals depict real events. No AI visuals are generated today, so it does not apply yet.</td></tr>
+    </tbody></table></div>
+</section>
+
+<!-- ===================== MILESTONES ===================== -->
+<section id="milestones">
+  <div class="head">
+    <span class="eyebrow">Milestones</span>
+    <h2>What is made and what is next</h2>
+    <p class="lede">Each milestone ended with a runnable command and tests on fixtures, so nothing depends on live trends.</p>
+  </div>
+  <div class="ms">
+    <div class="phase-label">Phase 1 · one clip from one URL</div>
+    <div class="m"><b>M1</b><div><h3>Scaffold</h3><p>Layout, typer CLI, six SQLModel tables, YAML config, ffmpeg check.</p><code>clipper doctor</code></div><span class="chip built">✓ built</span></div>
+    <div class="m"><b>M2</b><div><h3>Render engine</h3><p>Video, window and script in; 1080×1920 clip out, with TTS, ducking and word-level captions.</p><code>clipper render --video … --script …</code></div><span class="chip built">✓ built</span></div>
+    <div class="m"><b>M3</b><div><h3>Smart segment pick</h3><p>Whisper, scene cuts and loudness shortlist windows; the LLM picks one and writes the plan as validated JSON.</p><code>clipper make --url …</code></div><span class="chip built">✓ built</span></div>
+    <div class="phase-label">Phase 2 · trend to clip, batch with review</div>
+    <div class="m"><b>M4</b><div><h3>Trend radar</h3><p>Five live sources, velocity scoring, dedupe, niche tags. Reddit and YouTube verified live.</p><code>clipper trends --days 2</code></div><span class="chip built">✓ built</span></div>
+    <div class="m"><b>M5</b><div><h3>Gatherer with licenses</h3><p>Articles, Creative Commons video, stock B-roll, license on every asset, per-license second caps.</p><code>clipper gather --topic 22</code></div><span class="chip built">✓ built</span></div>
+    <div class="m"><b>M6</b><div><h3>Montage and text-plus-stock</h3><p>Shots cut to the narration’s sentences, animated cards, and the stock-only fallback.</p><code>clipper plan --topic 22 --render</code></div><span class="chip built">✓ built</span></div>
+    <div class="m next"><b>M7</b><div><h3>Originality guards</h3><p>Turns the partial guards into real ones.</p><ul>
+      <li>Rotate caption styles and voices from <code>styles.yaml</code> automatically</li>
+      <li>Reject scripts too similar to the last 50 (sentence-transformers)</li>
+      <li>Real sensitive-topic filter: blocklist plus an LLM classifier</li>
+      <li>Daily clip cap</li></ul></div><span class="chip next">● next</span></div>
+    <div class="m"><b>M8</b><div><h3>Review queue and <code>clipper run</code></h3><p>A local FastAPI page to watch, edit the hook or caption, approve or reject and re-render. <code>clipper run</code> chains trends through render for the top N topics.</p></div><span class="chip todo">○ planned</span></div>
+    <div class="phase-label">Phase 3 · publish and schedule</div>
+    <div class="m"><b>M9</b><div><h3>YouTube upload</h3><p>OAuth, <code>videos.insert</code> with title, tags and the synthetic-content flag. 1,600 quota units per upload, about 6 a day free.</p></div><span class="chip todo">○ planned</span></div>
+    <div class="m"><b>M10</b><div><h3>Instagram Reels upload</h3><p>Graph API container flow with a temporary public URL. Needs a Business or Creator account linked to a Facebook Page.</p></div><span class="chip todo">○ planned</span></div>
+    <div class="m"><b>M11</b><div><h3>Scheduler</h3><p>GitHub Actions cron or a laptop cron; approved clips post at set times.</p></div><span class="chip todo">○ planned</span></div>
+    <div class="phase-label">Phase 4 · learn and grow</div>
+    <div class="m"><b>M12</b><div><h3>Analytics loop</h3><p>Pull views and average view percentage at 48 hours and 7 days, then weight niches, hooks and voices.</p></div><span class="chip todo">○ planned</span></div>
+    <div class="m"><b>M13</b><div><h3>Quality upgrades</h3><p>Speaker-tracking reframe, background music, A/B hooks, longer 20 to 30 s formats if retention supports it.</p></div><span class="chip todo">○ planned</span></div>
+  </div>
+</section>
+
+<!-- ===================== LEFT ===================== -->
+<section id="left">
+  <div class="head">
+    <span class="eyebrow">What is left, beyond the milestones</span>
+    <h2>Known gaps, most important first</h2>
+    <p class="lede">Things that are built but not fully proven, or deliberately cheap for now.</p>
+  </div>
+  <div class="gaps">
+    <div class="gap"><h3><span class="dot hi"></span>Text-plus-stock never ran live</h3><p>It passes tests on synthetic footage. Running it for real needs a free Pexels or Pixabay key in <code>.env</code>.</p></div>
+    <div class="gap"><h3><span class="dot hi"></span>Source quality varies</h3><p>The live CC video carried the channel’s own banner on every shot, and YouTube’s “Creative Commons” label is set by the uploader, so a re-upload can carry it. Check the original source before posting.</p></div>
+    <div class="gap"><h3><span class="dot hi"></span>Blocklist is a stopgap</h3><p>Substring keywords only. A name with no context (a shooter’s Wikipedia page) can pass. M7 replaces it; your review is the backstop.</p></div>
+    <div class="gap"><h3><span class="dot mid"></span>Script quality is generic</h3><p>The local 7B model writes flat lines and sometimes fails all three validation attempts. Gemini or Groq should write better, but neither has a key or a live test.</p></div>
+    <div class="gap"><h3><span class="dot mid"></span>Footage choice is shallow</h3><p>Shots are assigned by order and scene length, not by meaning. Stock clips have no descriptions for the model to match, and the slate check is a brightness heuristic.</p></div>
+    <div class="gap"><h3><span class="dot mid"></span>No review step yet</h3><p>Clips wait in <code>data/out/</code> as pending. You watch the MP4 yourself until M8 adds the page.</p></div>
+    <div class="gap"><h3><span class="dot lo"></span>Dedupe is word overlap</h3><p>Topic clustering uses shared tokens, not embeddings. Fine so far; sentence-transformers arrives with the M7 similarity check.</p></div>
+    <div class="gap"><h3><span class="dot lo"></span>Face crop untested on faces</h3><p>OpenCV face centering is covered by tests on synthetic video. Real footage with people has not been tried.</p></div>
+    <div class="gap"><h3><span class="dot lo"></span>No schema migrations</h3><p>If a model gains a column, the old <code>clipper.db</code> must be moved aside. Fine for now; costly once real data piles up.</p></div>
+  </div>
+</section>
+
+<!-- ===================== HEALTH ===================== -->
+<section id="health">
+  <div class="head">
+    <span class="eyebrow">Tests, code and keys</span>
+    <h2>Health of the build</h2>
+  </div>
+  <div class="cols3">
+    <div class="card"><h3>Tests per milestone</h3><div class="tests" role="img" aria-label="Tests per file: M1 7, M2 14, M3 analyze 10, M3 pipeline 10, M3 write 19, M4 20, M5 32, M6 41">
+      <div><span>M1 scaffold</span><span class="bar" style="width:17%"></span><em>7</em></div>
+      <div><span>M2 render</span><span class="bar" style="width:34%"></span><em>14</em></div>
+      <div><span>M3 analyze</span><span class="bar" style="width:24%"></span><em>10</em></div>
+      <div><span>M3 pipeline</span><span class="bar" style="width:24%"></span><em>10</em></div>
+      <div><span>M3 write</span><span class="bar" style="width:46%"></span><em>19</em></div>
+      <div><span>M4 trends</span><span class="bar" style="width:49%"></span><em>20</em></div>
+      <div><span>M5 gather</span><span class="bar" style="width:78%"></span><em>32</em></div>
+      <div><span>M6 montage</span><span class="bar" style="width:100%"></span><em>41</em></div></div>
+      <p>Total 153. They use a scripted LLM, a fake TTS and a synthetic fixture video, so the suite never touches the network.</p></div>
+    <div class="card"><h3>Lines of source by package</h3><div class="loc">
+      <div><span>write/</span><span class="bar" style="width:94%"></span><em>585</em></div>
+      <div><span>edit/</span><span class="bar" style="width:97%"></span><em>607</em></div>
+      <div><span>trends/</span><span class="bar" style="width:80%"></span><em>497</em></div>
+      <div><span>gather/</span><span class="bar" style="width:63%"></span><em>395</em></div>
+      <div><span>analyze/</span><span class="bar" style="width:61%"></span><em>380</em></div>
+      <div><span>voice/</span><span class="bar" style="width:20%"></span><em>123</em></div>
+      <div><span>top level</span><span class="bar" style="width:100%"></span><em>1,261</em></div>
+      <div><span>tests</span><span class="bar t" style="width:100%"></span><em>2,093</em></div></div>
+      <p>Test code is about half the size of the source it covers: 2,093 lines against 3,848.</p></div>
+    <div class="card"><h3>Data in the local database</h3><div class="loc">
+      <div><span>topics</span><span class="bar" style="width:100%"></span><em>31</em></div>
+      <div><span>assets</span><span class="bar" style="width:16%"></span><em>5</em></div>
+      <div><span>plans</span><span class="bar" style="width:26%"></span><em>8</em></div>
+      <div><span>clips</span><span class="bar" style="width:16%"></span><em>5</em></div></div>
+      <p>Mostly test runs from building the stages. All clips are pending review.</p></div>
+  </div>
+
+  <div class="head" style="margin-top:8px"><h3>Services and keys</h3></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Service</th><th>Used for</th><th>State</th></tr></thead>
+    <tbody>
+    <tr><td class="k">Ollama (qwen2.5:7b)</td><td>Local LLM, the default provider</td><td><span class="chip built">✓ live</span></td></tr>
+    <tr><td class="k">edge-tts</td><td>Narration and word timings</td><td><span class="chip built">✓ live</span></td></tr>
+    <tr><td class="k">Reddit app credentials</td><td>Trend radar, official OAuth</td><td><span class="chip built">✓ live</span></td></tr>
+    <tr><td class="k">YouTube Data API key</td><td>Trends, plus Creative Commons video search (101 quota units per search)</td><td><span class="chip built">✓ live</span></td></tr>
+    <tr><td class="k">Hacker News, Wikipedia, RSS</td><td>Trend radar, no key needed</td><td><span class="chip built">✓ live</span></td></tr>
+    <tr><td class="k">Pexels and Pixabay</td><td>Stock B-roll for montage and text-plus-stock</td><td><span class="chip next">● key missing</span></td></tr>
+    <tr><td class="k">Gemini and Groq</td><td>Stronger script writing through the provider switch</td><td><span class="chip next">● code tested on mocks, no key</span></td></tr>
+    <tr><td class="k">YouTube upload OAuth, Instagram tokens</td><td>Publishing, M9 and M10</td><td><span class="chip todo">○ later</span></td></tr>
+    </tbody></table></div>
+
+  <div class="head" style="margin-top:8px"><h3>What you can run today</h3></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Command</th><th>Does</th></tr></thead>
+    <tbody>
+    <tr><td class="k"><code>clipper doctor</code></td><td>Checks ffmpeg, libass, the database and the LLM provider</td></tr>
+    <tr><td class="k"><code>clipper trends --days 2</code></td><td>Ranked trending topics from five sources, saved as <code>status=new</code></td></tr>
+    <tr><td class="k"><code>clipper topics</code></td><td>Saved topics with ids and how many assets each has</td></tr>
+    <tr><td class="k"><code>clipper gather --topic ID</code></td><td>Articles, Creative Commons video and stock footage, licenses recorded</td></tr>
+    <tr><td class="k"><code>clipper plan --topic ID [--render]</code></td><td>Montage or text-stock plan from gathered assets, optionally rendered</td></tr>
+    <tr><td class="k"><code>clipper make --url URL</code></td><td>One video URL to a finished single-window clip</td></tr>
+    <tr><td class="k"><code>clipper render --plan-id N</code></td><td>Re-render a saved plan; or render from flags with <code>--video --start --end --script</code></td></tr>
+    </tbody></table></div>
+</section>
+
+<footer>Built from the repository state, the test run and the live runs of this session. The design follows <code>docs/PLAN.md</code> and the project rules in <code>CLAUDE.md</code>. The clip timeline is drawn to the real cut times (0, 2.445, 5.37 and 9.078 s) from the rendered clip’s sidecar JSON; narration and card spans follow from the cut rule.</footer>
+</div>
+
+<script>
+(function () {
+  var tabs = document.querySelectorAll('.tabs [role="tab"]');
+  function show(id) {
+    tabs.forEach(function (t) {
+      var on = t.id === id;
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      var p = document.getElementById(t.getAttribute('aria-controls'));
+      if (p) p.hidden = !on;
+    });
+  }
+  tabs.forEach(function (t) { t.addEventListener('click', function () { show(t.id); }); });
+})();
+</script>

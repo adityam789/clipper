@@ -1,0 +1,40 @@
+# Clipper settings. Every key is optional; defaults live in clipper/config.py.
+# API keys never go here, they come from .env (see .env.example).
+
+llm:
+  provider: ollama          # gemini | groq | ollama
+  models:                   # check each provider's current free-tier model names
+    gemini: gemini-2.5-flash
+    groq: llama-3.3-70b-versatile
+    ollama: qwen2.5:7b-instruct
+
+voice:
+  provider: edge
+  default_voice: en-US-AndrewNeural
+
+render:
+  crop_mode: center         # center | face
+  source_audio_level: 0.15  # ducked source audio
+  max_source_seconds: 10    # originality guard: third-party footage stays short
+
+analysis:
+  whisper_model: base       # tiny | base | small | medium
+  window_min_s: 5
+  window_max_s: 10
+  window_target_s: 8
+
+gather:
+  # Originality guard 3: most seconds one clip may borrow from one asset, by license.
+  seconds_by_license:
+    cc-by: 10
+    pd: 10
+    pexels: 10
+    pixabay: 10
+    local: 10
+    standard: 5             # default YouTube license: needs your own clearance, so keep it brief
+    unknown: 3
+  max_total_source_s: 12    # all third-party seconds in one clip
+  cc_results: 5             # YouTube CC search hits considered (101 quota units per search)
+  cc_download: 1
+  stock_results: 3          # per provider
+  stock_download: 2

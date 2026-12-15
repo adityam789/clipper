@@ -1,0 +1,22 @@
+# secrets
+.env
+
+# pipeline data and renders
+data/
+*.mp4
+!tests/fixtures/*.mp4
+*.wav
+*.mp3
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# os
+.DS_Store
