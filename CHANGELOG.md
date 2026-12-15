@@ -2,7 +2,7 @@
 
 Milestones follow [docs/PLAN.md](docs/PLAN.md). Versions are tags on this repo.
 
-## Unreleased
+## v0.6.1
 
 - Tightened the montage writer prompt and its length feedback so small local models produce valid plans; text-plus-stock verified live with Pixabay.
 
