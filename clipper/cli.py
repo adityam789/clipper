@@ -401,6 +401,82 @@ def run(
     raise typer.Exit(0 if made else 1)
 
 
+auth_app = typer.Typer(help="Sign in to a publishing platform.")
+app.add_typer(auth_app, name="auth")
+
+
+@auth_app.command("youtube")
+def auth_youtube() -> None:
+    """Sign in to YouTube once (opens your browser). The token stays in data/youtube_token.json."""
+    import httpx
+
+    from clipper.publish import youtube
+
+    cfg = get_config()
+    try:
+        with httpx.Client(timeout=20.0) as client:
+            youtube.authorize(cfg, client, say=typer.echo)
+    except youtube.PublishError as exc:
+        raise fail(str(exc)) from exc
+    typer.echo(f"signed in. token saved to {youtube.token_path(cfg)} (readable only by you)")
+
+
+@app.command()
+def publish(
+    clip: int = typer.Option(None, help="Clip id to upload (see `clipper review`). It must be approved."),
+    next_approved: bool = typer.Option(False, "--next", help="Upload the oldest approved clip that is not on YouTube yet."),
+    privacy: str = typer.Option(None, help="private | unlisted | public (default from settings: private)."),
+    synthetic: bool = typer.Option(None, "--synthetic/--no-synthetic", help="Set YouTube's altered or synthetic content flag (guard 8)."),
+    dry_run: bool = typer.Option(False, help="Show exactly what would be uploaded and send nothing."),
+) -> None:
+    """Upload one approved clip to YouTube. Only clips you approved in `clipper review` can go."""
+    import json
+
+    from clipper import publish as pub
+    from clipper.publish.youtube import PublishError
+
+    if bool(clip) == next_approved:
+        raise fail("pass exactly one of --clip ID or --next")
+    cfg, engine = _engine()
+    try:
+        if next_approved:
+            clip = pub.next_approved(engine)
+            if clip is None:
+                raise fail("no approved clip is waiting. Approve one in `clipper review`.")
+        result = pub.publish_clip(cfg, engine, clip, privacy=privacy, synthetic=synthetic, dry_run=dry_run)
+    except PublishError as exc:
+        raise fail(str(exc)) from exc
+    if result.dry_run:
+        typer.echo(f"dry run for clip {clip}; nothing was sent. The upload would carry:")
+        typer.echo(json.dumps(result.metadata, indent=2, ensure_ascii=False))
+        return
+    typer.echo(f"uploaded clip {clip} as {result.metadata['status']['privacyStatus']}: {result.url}")
+    if result.metadata["status"]["privacyStatus"] != "public":
+        typer.echo("Check it in YouTube Studio, then change its visibility there.")
+
+
+@app.command()
+def uploads() -> None:
+    """List what has been uploaded."""
+    from rich.console import Console
+    from rich.table import Table
+
+    from clipper.models import Upload
+    from clipper.publish import watch_url
+
+    cfg, engine = _engine()
+    with Session(engine) as s:
+        rows = s.exec(select(Upload).order_by(Upload.id.desc())).all()
+    if not rows:
+        raise fail("nothing uploaded yet.")
+    table = Table(title="Uploads")
+    for col in ("clip", "platform", "when (UTC)", "link"):
+        table.add_column(col, overflow="fold")
+    for u in rows:
+        table.add_row(str(u.clip_id), u.platform, u.posted_at.strftime("%Y-%m-%d %H:%M") if u.posted_at else "-", watch_url(u.platform_id or "?"))
+    Console().print(table)
+
+
 def pipeline_sentences(text: str) -> list[str]:
     from clipper.edit.montage import sentences
 

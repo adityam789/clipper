@@ -19,7 +19,7 @@ from clipper import guards
 from clipper.config import Config
 from clipper.edit.montage import sentences
 from clipper.gather.license import credit_line, license_warning
-from clipper.models import Asset, Clip, ClipPlan, Topic
+from clipper.models import Asset, Clip, ClipPlan, Topic, Upload
 from clipper.write.montage import narration_budget
 from clipper.write.planner import word_budget
 from clipper.write.similarity import similarity
@@ -59,6 +59,7 @@ class ClipView(BaseModel):
     style_id: str | None
     credits: list[Credit]
     flags: list[str]
+    uploaded: str | None = None  # link, once the clip is on YouTube
 
 
 def _words(text: str) -> int:
@@ -107,12 +108,14 @@ def clip_view(cfg: Config, engine: Engine, clip_id: int) -> ClipView:
                 .limit(cfg.settings.guards.similarity_window)
             ).all()
         ]
+        up = s.exec(select(Upload).where(Upload.clip_id == clip.id, Upload.platform == "youtube")).first()
         view = ClipView(
             id=clip.id, plan_id=plan.id, status=clip.review_status, note=clip.reviewer_note, created_at=clip.created_at,
             duration=round(clip.duration, 1), file_exists=Path(clip.path).exists(), mode=plan.mode,
             topic=topic.title if topic else None, hook=plan.hook, script=plan.script, title=plan.title,
             description=plan.description, hashtags=list(plan.hashtags), cards=list(plan.on_screen_text),
             style_id=plan.style_id, credits=credits, flags=[],
+            uploaded=f"https://www.youtube.com/shorts/{up.platform_id}" if up and up.platform_id else None,
         )
     view.flags = _flags(cfg, view, others)
     return view

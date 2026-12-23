@@ -145,6 +145,18 @@ class GuardSettings(BaseModel):
     daily_cap: int = 5  # guard 5: clips made per rolling 24 hours (YouTube allows about 6 uploads a day)
 
 
+class YouTubeSettings(BaseModel):
+    privacy: str = "private"  # private | unlisted | public. Start private: look at it in YouTube Studio first.
+    category_id: str = "28"  # 28 = Science & Technology
+    synthetic_media: bool = False  # YouTube's altered/synthetic box (guard 8): true only if AI visuals depict real events
+    made_for_kids: bool = False
+    max_uploads_per_day: int = 5  # an upload costs 1,600 of 10,000 daily quota units, so 6 is the ceiling
+
+
+class PublishSettings(BaseModel):
+    youtube: YouTubeSettings = Field(default_factory=YouTubeSettings)
+
+
 class Settings(BaseModel):
     llm: LLMSettings = Field(default_factory=LLMSettings)
     voice: VoiceSettings = Field(default_factory=VoiceSettings)
@@ -154,6 +166,7 @@ class Settings(BaseModel):
     gather: GatherSettings = Field(default_factory=GatherSettings)
     montage: MontageSettings = Field(default_factory=MontageSettings)
     guards: GuardSettings = Field(default_factory=GuardSettings)
+    publish: PublishSettings = Field(default_factory=PublishSettings)
 
 
 class Style(BaseModel):

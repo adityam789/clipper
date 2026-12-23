@@ -45,3 +45,10 @@ guards:
   similarity_threshold: 0.5 # 0 to 1; lower is stricter
   opening_words: 3          # a script may not start with the same N words as one of the last 10 clips
   daily_cap: 5              # guard 5: clips per rolling 24 hours (override with --ignore-cap)
+
+publish:
+  youtube:
+    privacy: private          # private | unlisted | public. YouTube may hold new API projects at private until audited.
+    category_id: "28"         # 28 = Science & Technology
+    synthetic_media: false    # guard 8: true only when AI visuals depict realistic events (TTS narration alone does not need it)
+    max_uploads_per_day: 5    # quota: 1,600 of 10,000 units per upload

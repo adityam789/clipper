@@ -2,7 +2,7 @@
 
 Trend-to-clips pipeline: finds topics trending in the last 1 to 3 days and turns each into a short vertical clip with an original commentary hook, TTS voiceover, captions and source credit, for YouTube Shorts and Instagram Reels.
 
-Status: M1 to M8 built (render engine, smart pick, trend radar, gatherer with licenses, montage and text-plus-stock, originality guards, review page and batch run). Next is M9 (YouTube upload).
+Status: M1 to M9 built (render engine, smart pick, trend radar, gatherer with licenses, montage and text-plus-stock, originality guards, review page and batch run, YouTube upload). The upload code is tested against mocks only; it has not been run against your channel. Next is M10 (Instagram Reels).
 
 [![tests](https://github.com/adityam789/clipper/actions/workflows/tests.yml/badge.svg)](https://github.com/adityam789/clipper/actions/workflows/tests.yml)
 
@@ -32,6 +32,9 @@ uv run clipper gather --topic 22                         # articles, Creative Co
 uv run clipper plan --topic 22 --render                  # multi-shot clip from the gathered assets: montage, or text-stock when only stock exists
 uv run clipper run --top 3                              # trends -> gather -> write -> render for the top 3 topics, all left pending
 uv run clipper review                                   # local page (127.0.0.1:8765): watch, edit text, approve or reject
+uv run clipper auth youtube                             # sign in to YouTube once (needs YT_CLIENT_ID/SECRET in .env)
+uv run clipper publish --clip 7 --dry-run               # show exactly what would be uploaded; only approved clips can go
+uv run clipper publish --next                           # upload the oldest approved clip (private by default)
 uv run clipper guards                                    # daily cap used, next style, similarity history, sensitive categories
 uv run pytest                                           # offline; no network, keys or models needed
 ```

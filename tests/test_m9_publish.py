@@ -1,0 +1,336 @@
+"""M9: YouTube sign-in and upload. Offline: every request goes to a mock transport; nothing reaches Google."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import stat
+import time
+from urllib.parse import parse_qs, urlparse
+
+import httpx
+import pytest
+from sqlmodel import Session, select
+from typer.testing import CliRunner
+
+from clipper import config as config_mod
+from clipper import publish as pub
+from clipper.cli import app as cli_app
+from clipper.db import session_scope
+from clipper.models import Asset, Clip, ClipPlan, Upload, utcnow
+from clipper.publish import youtube
+from clipper.publish.youtube import PublishError
+from clipper.review import service
+from tests.test_m6_montage import engine  # noqa: F401  (fixture)
+
+VIDEO_BYTES = b"\x00\x00\x00\x18ftypmp42" + b"v" * 2000
+
+
+@pytest.fixture(autouse=True)
+def oauth_env(monkeypatch):
+    monkeypatch.setenv("YT_CLIENT_ID", "client-id")
+    monkeypatch.setenv("YT_CLIENT_SECRET", "client-secret")
+
+
+def write_token(cfg, *, expires_in=3600, refresh="refresh-1"):
+    youtube.save_token(cfg, {"access_token": "access-1", "refresh_token": refresh, "expires_at": time.time() + expires_in})
+
+
+@pytest.fixture
+def approved(cfg, engine):
+    """An approved clip with a real (tiny) file and one stock asset."""
+    path = cfg.paths.out / "clip.mp4"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(VIDEO_BYTES)
+    with session_scope(engine) as s:
+        asset = Asset(kind="stock", license="pexels", creator="Ana Lee", title="Chip", local_path="x.mp4", duration=12)
+        s.add(asset)
+        s.flush()
+        plan = ClipPlan(
+            mode="text_stock", hook="A coin sized chip holds two thousand qubits.", script="That beats every record.",
+            title="A coin sized quantum chip", description="A new chip sets a qubit record.",
+            hashtags=["#quantum", "#chips"], segments=[{"asset_id": asset.id, "start": 0.0, "end": 3.0}],
+        )
+        s.add(plan)
+        s.flush()
+        clip = Clip(plan_id=plan.id, path=str(path), duration=8.0, review_status="approved")
+        s.add(clip)
+        s.flush()
+        return clip.id
+
+
+class Google:
+    """A mock of the three Google endpoints. Records every request."""
+
+    def __init__(self, *, token_reply=None, init_status=200, put_reply=None):
+        self.requests: list[httpx.Request] = []
+        self.token_reply = token_reply
+        self.init_status = init_status
+        self.put_reply = put_reply or {"id": "vid123"}
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if request.url.host == "oauth2.googleapis.com":
+            return httpx.Response(200, json=self.token_reply or {"access_token": "access-2", "expires_in": 3600})
+        if request.url.path == "/upload/youtube/v3/videos" and request.method == "POST":
+            if self.init_status != 200:
+                reason = [{"reason": "quotaExceeded"}] if self.init_status == 403 else []
+                return httpx.Response(self.init_status, json={"error": {"message": "nope", "errors": reason}})
+            return httpx.Response(200, headers={"location": "https://upload.example/session/1"})
+        if request.url.host == "upload.example" and request.method == "PUT":
+            return httpx.Response(200, json=self.put_reply)
+        return httpx.Response(404)
+
+    def client(self) -> httpx.Client:
+        return httpx.Client(transport=httpx.MockTransport(self))
+
+
+# --- metadata ----------------------------------------------------------------------------------
+
+def test_metadata_carries_credits_disclosure_and_the_flags():
+    m = youtube.build_metadata(
+        title="T" * 120, description="About it.", hashtags=["#quantum", "chips", "#"], credits="Footage: Ana Lee (Pexels)",
+        category_id="28", privacy="private", synthetic=False,
+    )
+    assert len(m["snippet"]["title"]) == 100 and m["snippet"]["tags"] == ["quantum", "chips"]
+    d = m["snippet"]["description"]
+    assert d.startswith("About it.") and "Footage: Ana Lee (Pexels)" in d and "Narration: text-to-speech." in d and d.endswith("#Shorts")
+    assert m["status"] == {"privacyStatus": "private", "selfDeclaredMadeForKids": False, "containsSyntheticMedia": False}
+    assert youtube.build_metadata(title="Title", description="", hashtags=[], credits="", category_id="22",
+                                  privacy="public", synthetic=True)["status"]["containsSyntheticMedia"] is True
+
+
+def test_tags_stay_under_the_character_budget():
+    m = youtube.build_metadata(title="Title", description="", hashtags=[f"#tag{i:03d}" + "x" * 30 for i in range(40)],
+                               credits="", category_id="28", privacy="private", synthetic=False)
+    assert sum(len(t) + 1 for t in m["snippet"]["tags"]) <= 480 and 0 < len(m["snippet"]["tags"]) < 40
+
+
+# --- credentials and token ---------------------------------------------------------------------
+
+def test_missing_client_credentials_explain_what_to_do(monkeypatch):
+    monkeypatch.delenv("YT_CLIENT_SECRET")
+    with pytest.raises(PublishError, match="YT_CLIENT_ID and YT_CLIENT_SECRET"):
+        youtube.client_credentials()
+
+
+def test_token_file_is_private_and_a_valid_token_is_reused(cfg):
+    write_token(cfg)
+    assert stat.S_IMODE(youtube.token_path(cfg).stat().st_mode) == 0o600
+    g = Google()
+    assert youtube.access_token(cfg, g.client()) == "access-1" and g.requests == []
+
+
+def test_an_expiring_token_is_refreshed_and_saved(cfg):
+    write_token(cfg, expires_in=10)
+    g = Google()
+    assert youtube.access_token(cfg, g.client()) == "access-2"
+    body = parse_qs(g.requests[0].content.decode())
+    assert body["grant_type"] == ["refresh_token"] and body["refresh_token"] == ["refresh-1"]
+    saved = youtube.load_token(cfg)
+    assert saved["access_token"] == "access-2" and saved["refresh_token"] == "refresh-1"  # the old refresh token is kept
+
+
+def test_refresh_failures_say_to_sign_in_again(cfg):
+    write_token(cfg, expires_in=0)
+    g = Google(token_reply={"error": "invalid_grant", "error_description": "Token has been expired or revoked."})
+
+    def bad(request):
+        return httpx.Response(400, json=g.token_reply)
+
+    with pytest.raises(PublishError, match="clipper auth youtube"):
+        youtube.access_token(cfg, httpx.Client(transport=httpx.MockTransport(bad)))
+    youtube.token_path(cfg).unlink()
+    with pytest.raises(PublishError, match="not signed in"):
+        youtube.access_token(cfg, g.client())
+
+
+# --- sign-in -----------------------------------------------------------------------------------
+
+def browser(code="the-code", state=None):
+    """A stand-in browser: opens the consent URL's redirect with a code, like Google would."""
+    seen = {}
+
+    def open_url(url):
+        q = parse_qs(urlparse(url).query)
+        seen.update({k: v[0] for k, v in q.items()})
+        httpx.get(q["redirect_uri"][0], params={"code": code, "state": state or q["state"][0]})
+
+    open_url.seen = seen
+    return open_url
+
+
+def test_sign_in_uses_pkce_and_saves_the_token(cfg):
+    g = Google(token_reply={"access_token": "a", "refresh_token": "r", "expires_in": 3600})
+    opener = browser()
+    youtube.authorize(cfg, g.client(), open_url=opener, timeout=10)
+    seen = opener.seen
+    assert seen["scope"] == youtube.SCOPE and seen["code_challenge_method"] == "S256" and seen["access_type"] == "offline"
+    assert seen["redirect_uri"].startswith("http://127.0.0.1:")
+    exchange = parse_qs(g.requests[0].content.decode())
+    assert exchange["code"] == ["the-code"] and exchange["redirect_uri"] == [seen["redirect_uri"]]
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(exchange["code_verifier"][0].encode()).digest()).rstrip(b"=").decode()
+    assert challenge == seen["code_challenge"]  # the verifier matches what the consent page was given
+    assert youtube.load_token(cfg)["refresh_token"] == "r"
+
+
+def test_sign_in_ignores_a_redirect_with_the_wrong_state(cfg):
+    g = Google(token_reply={"access_token": "a", "refresh_token": "r", "expires_in": 3600})
+    with pytest.raises(PublishError, match="wrong state"):
+        youtube.authorize(cfg, g.client(), open_url=browser(state="forged"), timeout=10)
+    assert g.requests == [] and not youtube.token_path(cfg).exists()
+
+
+def test_sign_in_without_a_refresh_token_or_in_time_fails_cleanly(cfg):
+    g = Google(token_reply={"access_token": "a", "expires_in": 3600})
+    with pytest.raises(PublishError, match="no refresh token"):
+        youtube.authorize(cfg, g.client(), open_url=browser(), timeout=10)
+    with pytest.raises(PublishError, match="timed out"):
+        youtube.authorize(cfg, g.client(), open_url=lambda url: None, timeout=1.5)
+
+
+# --- the upload request -------------------------------------------------------------------------
+
+def test_upload_is_a_resumable_two_step_request(cfg, tmp_path):
+    video = tmp_path / "v.mp4"
+    video.write_bytes(VIDEO_BYTES)
+    g = Google()
+    meta = youtube.build_metadata(title="Title", description="d", hashtags=["#a"], credits="", category_id="28",
+                                  privacy="private", synthetic=False)
+    assert youtube.upload_video("tok", video, meta, g.client()) == "vid123"
+    init, put = g.requests
+    assert init.url.params["uploadType"] == "resumable" and init.url.params["part"] == "snippet,status"
+    assert init.headers["authorization"] == "Bearer tok" and init.headers["x-upload-content-length"] == str(len(VIDEO_BYTES))
+    assert json.loads(init.content)["status"]["privacyStatus"] == "private"
+    assert put.content == VIDEO_BYTES and put.url.host == "upload.example"
+
+
+def test_upload_errors_are_explained_without_leaking_the_token(tmp_path):
+    video = tmp_path / "v.mp4"
+    video.write_bytes(VIDEO_BYTES)
+    with pytest.raises(PublishError, match="quota is used up") as exc:
+        youtube.upload_video("secret-token", video, {}, Google(init_status=403).client())
+    assert "secret-token" not in str(exc.value)
+    with pytest.raises(PublishError, match="clipper auth youtube"):
+        youtube.upload_video("t", video, {}, Google(init_status=401).client())
+    with pytest.raises(PublishError, match="no video id"):
+        youtube.upload_video("t", video, {}, Google(put_reply={"nope": 1}).client())
+
+
+# --- publishing a clip (guard 6) ----------------------------------------------------------------
+
+def test_only_approved_clips_can_be_uploaded(cfg, engine, approved):
+    write_token(cfg)
+    for status in ("pending", "rejected"):
+        service.set_status(engine, approved, status)
+        g = Google()
+        with pytest.raises(PublishError, match=f"is {status}, not approved"):
+            pub.publish_clip(cfg, engine, approved, client=g.client())
+        assert g.requests == []  # nothing was sent
+
+
+def test_a_publish_uploads_records_and_credits(cfg, engine, approved):
+    write_token(cfg)
+    g = Google()
+    result = pub.publish_clip(cfg, engine, approved, client=g.client())
+    assert result.video_id == "vid123" and result.url == "https://www.youtube.com/shorts/vid123" and not result.dry_run
+    desc = result.metadata["snippet"]["description"]
+    assert "Footage: Ana Lee (Pexels)" in desc and result.metadata["status"]["privacyStatus"] == "private"
+    with Session(engine) as s:
+        up = s.exec(select(Upload)).one()
+    assert (up.clip_id, up.platform, up.platform_id) == (approved, "youtube", "vid123") and up.posted_at is not None
+    assert service.clip_view(cfg, engine, approved).uploaded == result.url
+
+
+def test_a_clip_is_never_uploaded_twice(cfg, engine, approved):
+    write_token(cfg)
+    pub.publish_clip(cfg, engine, approved, client=Google().client())
+    g = Google()
+    with pytest.raises(PublishError, match="already uploaded: https://www.youtube.com/shorts/vid123"):
+        pub.publish_clip(cfg, engine, approved, client=g.client())
+    assert g.requests == []
+
+
+def test_privacy_and_synthetic_overrides(cfg, engine, approved):
+    write_token(cfg)
+    r = pub.publish_clip(cfg, engine, approved, client=Google().client(), privacy="unlisted", synthetic=True)
+    assert r.metadata["status"]["privacyStatus"] == "unlisted" and r.metadata["status"]["containsSyntheticMedia"] is True
+    with pytest.raises(PublishError, match="privacy must be"):
+        pub.publish_clip(cfg, engine, approved, privacy="everyone")
+
+
+def test_dry_run_shows_the_upload_and_sends_nothing(cfg, engine, approved):
+    g = Google()
+    r = pub.publish_clip(cfg, engine, approved, client=g.client(), dry_run=True)  # no token needed either
+    assert r.dry_run and r.video_id is None and r.metadata["snippet"]["title"] == "A coin sized quantum chip"
+    assert g.requests == []
+    with Session(engine) as s:
+        assert s.exec(select(Upload)).all() == []
+
+
+def test_a_missing_file_and_sensitive_text_stop_the_upload(cfg, engine, approved):
+    write_token(cfg)
+    with session_scope(engine) as s:
+        plan = s.get(ClipPlan, s.get(Clip, approved).plan_id)
+        plan.script = "The lawsuit changes everything."
+        s.add(plan)
+    g = Google()
+    with pytest.raises(PublishError, match="not uploading: the text .*legal keyword 'lawsuit'"):
+        pub.publish_clip(cfg, engine, approved, client=g.client())
+    with session_scope(engine) as s:
+        clip = s.get(Clip, approved)
+        clip.path = "gone.mp4"
+        s.add(clip)
+    with pytest.raises(PublishError, match="file for clip .* is missing"):
+        pub.publish_clip(cfg, engine, approved, client=g.client())
+    assert g.requests == []
+
+
+def test_the_daily_upload_limit_holds(cfg, engine, approved):
+    write_token(cfg)
+    cfg.settings.publish.youtube.max_uploads_per_day = 1
+    with session_scope(engine) as s:
+        s.add(Upload(clip_id=999, platform="youtube", platform_id="old", posted_at=utcnow()))
+        s.add(Upload(clip_id=998, platform="youtube", platform_id="ancient", posted_at=utcnow().replace(year=2020)))
+    assert pub.uploads_last_24h(engine) == 1
+    g = Google()
+    with pytest.raises(PublishError, match="1 uploads in the last 24 hours"):
+        pub.publish_clip(cfg, engine, approved, client=g.client())
+    assert g.requests == []
+    assert pub.publish_clip(cfg, engine, approved, client=g.client(), dry_run=True).dry_run  # a dry run is not an upload
+
+
+def test_next_approved_skips_uploaded_and_unapproved_clips(cfg, engine, approved):
+    assert pub.next_approved(engine) == approved
+    with session_scope(engine) as s:
+        s.add(Upload(clip_id=approved, platform="youtube", platform_id="v", posted_at=utcnow()))
+    assert pub.next_approved(engine) is None
+    other = None
+    with session_scope(engine) as s:
+        c = Clip(plan_id=1, path="x.mp4", duration=1, review_status="pending")
+        s.add(c)
+        s.flush()
+        other = c.id
+    assert pub.next_approved(engine) is None and other
+
+
+# --- CLI ---------------------------------------------------------------------------------------
+
+def test_cli_publish_dry_run_and_refusals(cfg, engine, approved, monkeypatch):
+    monkeypatch.setenv("CLIPPER_HOME", str(cfg.paths.root))
+    config_mod.get_config.cache_clear()
+    runner = CliRunner()
+    try:
+        dry = runner.invoke(cli_app, ["publish", "--clip", str(approved), "--dry-run"])
+        assert dry.exit_code == 0 and "nothing was sent" in dry.output and '"privacyStatus": "private"' in dry.output
+        both = runner.invoke(cli_app, ["publish", "--clip", "1", "--next"])
+        assert both.exit_code == 1 and "exactly one" in both.output
+        service.set_status(engine, approved, "pending")
+        refused = runner.invoke(cli_app, ["publish", "--clip", str(approved)])
+        assert refused.exit_code == 1 and "not approved" in refused.output
+        none = runner.invoke(cli_app, ["publish", "--next"])
+        assert none.exit_code == 1 and "no approved clip" in none.output
+        assert runner.invoke(cli_app, ["uploads"]).exit_code == 1  # nothing uploaded yet
+    finally:
+        config_mod.get_config.cache_clear()

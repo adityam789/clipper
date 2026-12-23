@@ -95,6 +95,7 @@ function show(id){
     var back=el("button",{class:"act",text:"Back to pending"});back.onclick=function(){setStatus("pending")};
     var bar=el("div",{class:"bar"},[ok,no,re].concat(c.status==="pending"?[]:[back]));
     var info=el("div",{},[el("h2",{text:c.title}),el("div",{class:"meta",text:"clip "+c.id+" · "+c.status+" · "+c.mode+" · "+c.duration+"s · style "+(c.style_id||"default")+(c.topic?" · topic: "+c.topic:"")})]);
+    if(c.uploaded){info.appendChild(el("div",{class:"meta",text:"uploaded: "+c.uploaded}))}
     c.flags.forEach(function(f){info.appendChild(el("div",{class:"flag",text:f}))});
     var left=el("div",{},[vid]);
     var right=el("div",{},[info,field("Hook (first sentence, spoken)",hook),field("Script (the rest, one sentence per shot in montages)",script),

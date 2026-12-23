@@ -2,6 +2,11 @@
 
 Milestones follow [docs/PLAN.md](docs/PLAN.md). Versions are tags on this repo.
 
+## v0.9.0 (M9)
+
+- **YouTube upload.** `clipper auth youtube` signs in once (desktop OAuth with PKCE). `clipper publish --clip N | --next` uploads one approved clip as a resumable upload, private by default, with title, tags, footage credit, a text-to-speech note, `#Shorts` and the synthetic-content flag. Unapproved clips, repeat uploads, sensitive text and more than 5 uploads per 24 hours are refused; `--dry-run` shows the exact payload. `clipper uploads` lists them, and the review page shows the link.
+- Tested against mocks only; not yet run against a real channel.
+
 ## v0.8.0 (M8)
 
 - **Review page.** `clipper review` serves a local page on 127.0.0.1: watch each clip, see its credits, license warnings and flags (missing file, sensitive words, similar to an earlier clip), edit hook, script, title, description, hashtags and cards, approve, reject or reopen. An edit is checked like a written plan and renders again, replacing the old clip.
@@ -25,4 +30,4 @@ Milestones follow [docs/PLAN.md](docs/PLAN.md). Versions are tags on this repo.
 - **M5 Gatherer:** article text, Creative Commons YouTube search, Pexels and Pixabay stock, a license recorded on every asset, per-license caps on third-party seconds. `clipper gather`.
 - **M6 Montage:** multi-shot clips with animated cards, and a text-plus-stock mode. `clipper plan`.
 
-Not built yet: M9 (YouTube upload) through M13. See the [roadmap](docs/PLAN.md).
+Not built yet: M10 (Instagram Reels) through M13. See the [roadmap](docs/PLAN.md).
