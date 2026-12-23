@@ -18,6 +18,8 @@ dependencies = [
   "yt-dlp>=2025.1.1",
   "feedparser>=6.0.14",
   "trafilatura>=2.4.0",
+  "fastapi>=0.168.4",
+  "uvicorn>=0.58.0",
 ]
 
 [dependency-groups]

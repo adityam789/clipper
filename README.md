@@ -2,7 +2,7 @@
 
 Trend-to-clips pipeline: finds topics trending in the last 1 to 3 days and turns each into a short vertical clip with an original commentary hook, TTS voiceover, captions and source credit, for YouTube Shorts and Instagram Reels.
 
-Status: M1 to M7 built (render engine, smart pick, trend radar, gatherer with licenses, montage and text-plus-stock, originality guards). Next is M8 (review queue).
+Status: M1 to M8 built (render engine, smart pick, trend radar, gatherer with licenses, montage and text-plus-stock, originality guards, review page and batch run). Next is M9 (YouTube upload).
 
 [![tests](https://github.com/adityam789/clipper/actions/workflows/tests.yml/badge.svg)](https://github.com/adityam789/clipper/actions/workflows/tests.yml)
 
@@ -30,6 +30,8 @@ uv run clipper trends --days 2                          # ranked trending topics
 uv run clipper topics                                    # saved topics with their ids
 uv run clipper gather --topic 22                         # articles, Creative Commons video, Pexels/Pixabay stock, licenses recorded
 uv run clipper plan --topic 22 --render                  # multi-shot clip from the gathered assets: montage, or text-stock when only stock exists
+uv run clipper run --top 3                              # trends -> gather -> write -> render for the top 3 topics, all left pending
+uv run clipper review                                   # local page (127.0.0.1:8765): watch, edit text, approve or reject
 uv run clipper guards                                    # daily cap used, next style, similarity history, sensitive categories
 uv run pytest                                           # offline; no network, keys or models needed
 ```
@@ -39,7 +41,7 @@ Every clip is saved with `review_status=pending`. Watch it before posting anywhe
 
 ## Originality rules
 
-Clipper is a commentary studio, not a repost bot. Every clip carries an original hook and take, a voiceover that carries the audio, a few seconds of credited third-party footage with its license recorded, and a human review before anything is posted. The eight guards are listed in [CLAUDE.md](CLAUDE.md). Built so far: rotating styles, a similarity check against the last 50 clips, a categorised sensitive-topic filter, a daily cap of 5 clips (`--allow-similar`, `--allow-sensitive` and `--ignore-cap` override them, on purpose and visibly), and a pending review status on every clip. Please keep them intact in any contribution.
+Clipper is a commentary studio, not a repost bot. Every clip carries an original hook and take, a voiceover that carries the audio, a few seconds of credited third-party footage with its license recorded, and a human review before anything is posted. The eight guards are listed in [CLAUDE.md](CLAUDE.md). Built so far: rotating styles, a similarity check against the last 50 clips, a categorised sensitive-topic filter, a daily cap of 5 clips (`--allow-similar`, `--allow-sensitive` and `--ignore-cap` override them, on purpose and visibly), and a pending review status on every clip that only you can change on the review page. Please keep them intact in any contribution.
 
 ## Contributing
 

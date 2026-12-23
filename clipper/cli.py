@@ -337,6 +337,70 @@ def guards() -> None:
     typer.echo("sensitive:   " + ", ".join(f"{cat} ({len(p)})" for cat, p in cfg.blocklist_categories.items()))
 
 
+@app.command()
+def review(
+    port: int = typer.Option(8765, help="Port on 127.0.0.1."),
+    open_browser: bool = typer.Option(True, "--open/--no-open", help="Open the page in your browser."),
+) -> None:
+    """Open the local review page: watch each clip, edit its text, approve or reject. Nothing is posted."""
+    import threading
+    import webbrowser
+
+    import uvicorn
+
+    from clipper.review.app import create_app
+
+    cfg, engine = _engine()
+    url = f"http://127.0.0.1:{port}"
+    typer.echo(f"review page at {url}  (Ctrl+C to stop)")
+    if open_browser:
+        threading.Timer(1.0, webbrowser.open, args=(url,)).start()
+    uvicorn.run(create_app(cfg, engine), host="127.0.0.1", port=port, log_level="warning")
+
+
+@app.command()
+def run(
+    top: int = typer.Option(3, min=1, help="How many clips to make."),
+    days: float = typer.Option(2, min=0.5, max=3, help="Trend look-back in days."),
+    niche: str = typer.Option(None, help="Only this niche from config/niches.yaml."),
+    provider: str = typer.Option(None, help="LLM provider override: gemini | groq | ollama."),
+    skip_trends: bool = typer.Option(False, help="Use the topics already saved as status=new instead of fetching trends."),
+    allow_similar: bool = typer.Option(False, help="Skip the similarity check against recent clips."),
+) -> None:
+    """Trends to rendered clips for the top topics, then review them with `clipper review`."""
+    from rich.console import Console
+    from rich.table import Table
+
+    from clipper.batch import run_batch
+    from clipper.write.llm import make_llm
+
+    need_ffmpeg()
+    cfg, engine = _engine()
+    if provider:
+        cfg.settings.llm.provider = provider
+
+    def say(msg: str) -> None:
+        typer.secho(msg, fg=typer.colors.CYAN, err=True)
+
+    outcomes, warnings = run_batch(
+        cfg, engine, make_llm(cfg.settings.llm), top=top, days=days, niche=niche, say=say,
+        allow_similar=allow_similar, fresh_trends=not skip_trends,
+    )
+    for w in warnings:
+        typer.secho(f"warning: {w}", fg=typer.colors.YELLOW, err=True)
+    if not outcomes:
+        raise fail("no topics were tried. Run `clipper trends` to see why, or lift the cap with guards.daily_cap.")
+    table = Table(title="Batch result")
+    for col in ("topic", "result", "clip", "title / detail"):
+        table.add_column(col, overflow="fold" if col.startswith("title") else "ellipsis")
+    for o in outcomes:
+        table.add_row(str(o.topic_id), o.result, str(o.clip_id or "-"), f"{o.title}\n{o.detail}" if o.detail else o.title)
+    Console().print(table)
+    made = sum(1 for o in outcomes if o.result == "rendered")
+    typer.echo(f"{made} clip(s) waiting for review: run `clipper review`")
+    raise typer.Exit(0 if made else 1)
+
+
 def pipeline_sentences(text: str) -> list[str]:
     from clipper.edit.montage import sentences
 

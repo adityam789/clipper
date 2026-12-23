@@ -70,6 +70,15 @@ uv run clipper gather --topic 22      # articles, CC video, stock, licenses reco
 uv run clipper plan --topic 22 --render
 ```
 
+## 8. Review before anything is posted
+
+```sh
+uv run clipper run --top 3     # makes up to 3 clips from today's trends, all left pending
+uv run clipper review          # opens http://127.0.0.1:8765
+```
+
+The page only listens on your own machine. Approve, reject or edit each clip; edited text is checked against the same rules as written scripts and rendered again.
+
 ## Troubleshooting
 
 - **`libass` missing:** captions need an ffmpeg built with libass. `brew reinstall ffmpeg`.

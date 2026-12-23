@@ -2,6 +2,11 @@
 
 Milestones follow [docs/PLAN.md](docs/PLAN.md). Versions are tags on this repo.
 
+## v0.8.0 (M8)
+
+- **Review page.** `clipper review` serves a local page on 127.0.0.1: watch each clip, see its credits, license warnings and flags (missing file, sensitive words, similar to an earlier clip), edit hook, script, title, description, hashtags and cards, approve, reject or reopen. An edit is checked like a written plan and renders again, replacing the old clip.
+- **Batch.** `clipper run --top N` goes from trends to rendered clips for the top topics and leaves every clip pending.
+
 ## v0.7.0 (M7)
 
 - **Originality guards.** Caption styles and voices rotate; scripts too similar to the last 50 clips, or opening with the same words as a recent one, go back to the writer; the sensitive-topic blocklist is categorised, matches whole words and also checks the finished script; clips are capped at 5 per rolling 24 hours. `clipper guards` shows the state. Overrides: `--allow-similar`, `--allow-sensitive`, `--ignore-cap`.
@@ -20,4 +25,4 @@ Milestones follow [docs/PLAN.md](docs/PLAN.md). Versions are tags on this repo.
 - **M5 Gatherer:** article text, Creative Commons YouTube search, Pexels and Pixabay stock, a license recorded on every asset, per-license caps on third-party seconds. `clipper gather`.
 - **M6 Montage:** multi-shot clips with animated cards, and a text-plus-stock mode. `clipper plan`.
 
-Not built yet: M8 (review queue) through M13. See the [roadmap](docs/PLAN.md).
+Not built yet: M9 (YouTube upload) through M13. See the [roadmap](docs/PLAN.md).
