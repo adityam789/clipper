@@ -1,5 +1,5 @@
 <title>Clipper Build Map</title>
-<meta name="claude:search" content="A status sheet for Clipper, a Python tool that turns trending topics into short vertical video clips. It shows the pipeline stages, package map, data model, originality rules, milestones M1 to M13, known gaps, test counts and commands. Laid out as one scrolling engineering page with diagrams, tables and bar charts, in light and dark themes. Also called a build map or architecture overview.">
+<meta name="claude:search" content="A status sheet for Clipper, a Python tool that turns trending topics into short vertical video clips. It shows a release timeline, the pipeline stages, package map, data model, originality rules, milestones M1 to M13, known gaps, test counts and commands. Laid out as one scrolling engineering page with diagrams, tables and bar charts, in light and dark themes. Also called a build map or architecture overview.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
 <style>
@@ -218,18 +218,31 @@ td small { display: block; color: var(--muted); margin-top: 2px; font-size: 12.5
 @media (max-width: 480px) { .tests div { grid-template-columns: 112px 1fr 30px; } .loc div { grid-template-columns: 74px 1fr 48px; } }
 footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 16px; }
 @media (prefers-reduced-motion: no-preference) { .bar, .rail i { transition: width .4s ease; } }
+
+/* progress section */
+.rel { list-style: none; margin: 0; padding: 0 0 0 18px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 14px; }
+.rel li { position: relative; }
+.rel li::before { content: ""; position: absolute; left: -25px; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: var(--built); border: 2px solid var(--bg); }
+.rel li.next::before { background: var(--bg); border: 2px solid var(--next); }
+.rel .when { font: 500 12px var(--font-mono); color: var(--muted); }
+.rel b { font-size: 15px; }
+.rel p { color: var(--muted); font-size: 14px; margin: 2px 0 0; }
+.proof { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.proof li { display: flex; gap: 8px; align-items: baseline; }
+.proof i { font-style: normal; flex: none; width: 1.1em; }
+.proof .y i { color: var(--built); } .proof .n i { color: var(--next); }
 </style>
 
 <div class="wrap">
 
 <header class="hero">
   <div class="head">
-    <span class="eyebrow">Design and status sheet · state of the repo on 23 Dec 2026 · v0.8.0</span>
+    <span class="eyebrow">Design and status sheet · state of the repo on 23 Dec 2026 · v0.8.0 · CI passing</span>
     <h1>Clipper</h1>
     <p class="lede">A laptop-first Python CLI that turns what is trending in the last one to three days into 5 to 10 second vertical clips for YouTube Shorts and Instagram Reels. Every clip carries an original script, a voiceover, burned-in captions and an on-screen source credit. It is a commentary studio, not a repost bot, and it runs on a $0 stack.</p>
   </div>
   <nav aria-label="Sections">
-    <a href="#hld">High-level design</a><a href="#lld">Low-level design</a><a href="#guards">Originality guards</a>
+    <a href="#progress">Progress</a><a href="#hld">High-level design</a><a href="#lld">Low-level design</a><a href="#guards">Originality guards</a>
     <a href="#milestones">Milestones</a><a href="#left">What is left</a><a href="#health">Tests, code, keys</a><a href="https://github.com/adityam789/clipper">GitHub ↗</a>
   </nav>
   <div class="stats">
@@ -246,6 +259,44 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
     <div class="phases" style="margin-top:8px"><span>Phases 1 and 2: trend to reviewed clip</span><span>Phase 3: publish</span><span>Phase 4: learn</span></div>
   </div>
 </header>
+
+<!-- ===================== PROGRESS ===================== -->
+<section id="progress">
+  <div class="head">
+    <span class="eyebrow">Progress</span>
+    <h2>What shipped, when, and how well it is proven</h2>
+    <p class="lede">Eight milestones since the first commit of code on 4 December. Releases are tagged from 15 December. Each release is a tag on <a href="https://github.com/adityam789/clipper">GitHub</a> with a changelog, and CI runs the offline test suite on every push.</p>
+  </div>
+  <div class="cols3">
+    <div class="card"><h3>Releases</h3>
+      <ul class="rel">
+        <li><span class="when">15 Dec · v0.6.0</span><br><b>M1 to M6</b><p>Render engine, smart pick, trend radar, gatherer with licenses, montage and text-plus-stock. 153 tests.</p></li>
+        <li><span class="when">15 Dec · v0.6.1</span><br><b>Writer prompt fixes</b><p>Small local models now produce valid plans. Text-plus-stock verified live on Pixabay.</p></li>
+        <li><span class="when">15 Dec · v0.7.0</span><br><b>M7 originality guards</b><p>Style rotation, similarity check, categorised sensitive filter, daily cap. 173 tests.</p></li>
+        <li><span class="when">23 Dec · v0.8.0</span><br><b>M8 review page and batch run</b><p><code>clipper review</code> and <code>clipper run</code>. 198 tests.</p></li>
+        <li class="next"><span class="when">next · M9</span><br><b>YouTube upload</b><p>Approved clips only, with the synthetic-content flag. Needs a Google OAuth client from you.</p></li>
+      </ul></div>
+    <div class="card"><h3>Tests at each release</h3><div class="loc" role="img" aria-label="Tests per release: v0.6.0 153, v0.6.1 153, v0.7.0 173, v0.8.0 198">
+      <div><span>v0.6.0</span><span class="bar" style="width:77%"></span><em>153</em></div>
+      <div><span>v0.6.1</span><span class="bar" style="width:77%"></span><em>153</em></div>
+      <div><span>v0.7.0</span><span class="bar" style="width:87%"></span><em>173</em></div>
+      <div><span>v0.8.0</span><span class="bar" style="width:100%"></span><em>198</em></div></div>
+      <p>All offline. CI installs ffmpeg and runs the whole suite on Linux for each push; the last full run passed.</p>
+      <h3 style="margin-top:8px">Repository</h3>
+      <p><a href="https://github.com/adityam789/clipper">github.com/adityam789/clipper</a>, public, MIT license, with an install guide in <code>docs/INSTALL.md</code>.</p></div>
+    <div class="card"><h3>Proven against the real thing</h3>
+      <ul class="proof">
+        <li class="y"><i>✓</i><span>Five trend sources, live</span></li>
+        <li class="y"><i>✓</i><span>Creative Commons video search and download</span></li>
+        <li class="y"><i>✓</i><span>Pixabay stock, text-plus-stock render (3 of 3)</span></li>
+        <li class="y"><i>✓</i><span>Montage render with local LLM and real voice</span></li>
+        <li class="y"><i>✓</i><span>Review page: edit and re-render in about 20 s</span></li>
+        <li class="y"><i>✓</i><span><code>clipper run</code> from trend to clip (Starship topic)</span></li>
+        <li class="n"><i>○</i><span>Pexels, Gemini and Groq: mock-tested only, no keys</span></li>
+        <li class="n"><i>○</i><span>Face crop on real faces; review buttons in a browser</span></li>
+      </ul></div>
+  </div>
+</section>
 
 <!-- ===================== HLD ===================== -->
 <section id="hld">
@@ -565,11 +616,11 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
       <div><span>tests</span><span class="bar t" style="width:100%"></span><em>2,620</em></div></div>
       <p>Test code is a little over half the size of the source it covers: 2,620 lines against 4,697.</p></div>
     <div class="card"><h3>Data in the local database</h3><div class="loc">
-      <div><span>topics</span><span class="bar" style="width:100%"></span><em>31</em></div>
-      <div><span>assets</span><span class="bar" style="width:23%"></span><em>7</em></div>
-      <div><span>plans</span><span class="bar" style="width:35%"></span><em>11</em></div>
-      <div><span>clips</span><span class="bar" style="width:26%"></span><em>8</em></div></div>
-      <p>Mostly test runs from building the stages. All clips are pending review.</p></div>
+      <div><span>topics</span><span class="bar" style="width:100%"></span><em>53</em></div>
+      <div><span>assets</span><span class="bar" style="width:38%"></span><em>20</em></div>
+      <div><span>plans</span><span class="bar" style="width:25%"></span><em>13</em></div>
+      <div><span>clips</span><span class="bar" style="width:19%"></span><em>10</em></div></div>
+      <p>Mostly test runs from building the stages. 9 clips are pending your review and 1 was rejected (replaced by an edit); none is approved or posted.</p></div>
   </div>
 
   <div class="head" style="margin-top:8px"><h3>Services and keys</h3></div>
