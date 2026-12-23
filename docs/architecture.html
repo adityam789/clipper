@@ -1,4 +1,5 @@
 <title>Clipper Build Map</title>
+<meta name="claude:search" content="A status sheet for Clipper, a Python tool that turns trending topics into short vertical video clips. It shows the pipeline stages, package map, data model, originality rules, milestones M1 to M13, known gaps, test counts and commands. Laid out as one scrolling engineering page with diagrams, tables and bar charts, in light and dark themes. Also called a build map or architecture overview.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
 <style>
@@ -223,7 +224,7 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
 
 <header class="hero">
   <div class="head">
-    <span class="eyebrow">Design and status sheet · state of the repo on 15 Dec 2026 · v0.7.0</span>
+    <span class="eyebrow">Design and status sheet · state of the repo on 23 Dec 2026 · v0.8.0</span>
     <h1>Clipper</h1>
     <p class="lede">A laptop-first Python CLI that turns what is trending in the last one to three days into 5 to 10 second vertical clips for YouTube Shorts and Instagram Reels. Every clip carries an original script, a voiceover, burned-in captions and an on-screen source credit. It is a commentary studio, not a repost bot, and it runs on a $0 stack.</p>
   </div>
@@ -232,15 +233,15 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
     <a href="#milestones">Milestones</a><a href="#left">What is left</a><a href="#health">Tests, code, keys</a><a href="https://github.com/adityam789/clipper">GitHub ↗</a>
   </nav>
   <div class="stats">
-    <div class="stat"><b>7 of 13</b><span>milestones built (M1 to M7)</span></div>
-    <div class="stat"><b>173</b><span>tests, all offline, all passing</span></div>
-    <div class="stat"><b>4,090</b><span>lines of source, 2,315 of tests</span></div>
+    <div class="stat"><b>8 of 13</b><span>milestones built (M1 to M8)</span></div>
+    <div class="stat"><b>198</b><span>tests, all offline, all passing</span></div>
+    <div class="stat"><b>4,700</b><span>lines of source, 2,620 of tests</span></div>
     <div class="stat"><b>$0</b><span>per month, free tiers and local models</span></div>
   </div>
   <div>
-    <div class="track" role="img" aria-label="Milestones M1 to M7 built, M8 next, M9 to M13 planned">
-      <div class="b">M1</div><div class="b">M2</div><div class="b">M3</div><div class="b">M4</div><div class="b">M5</div><div class="b">M6</div><div class="b">M7</div>
-      <div class="n">M8</div><div>M9</div><div>M10</div><div>M11</div><div>M12</div><div>M13</div>
+    <div class="track" role="img" aria-label="Milestones M1 to M8 built, M9 next, M10 to M13 planned">
+      <div class="b">M1</div><div class="b">M2</div><div class="b">M3</div><div class="b">M4</div><div class="b">M5</div><div class="b">M6</div><div class="b">M7</div><div class="b">M8</div>
+      <div class="n">M9</div><div>M10</div><div>M11</div><div>M12</div><div>M13</div>
     </div>
     <div class="phases" style="margin-top:8px"><span>Phases 1 and 2: trend to reviewed clip</span><span>Phase 3: publish</span><span>Phase 4: learn</span></div>
   </div>
@@ -269,8 +270,8 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
       <p>edge-tts narration with word-level timings that drive the captions and the cuts. Kokoro and Piper are the planned offline backups.</p><code class="cmd">edge-tts</code></div>
     <div class="stage built"><span class="n">7 · M2, M6</span><h3>Editor</h3><span class="chip built">✓ built</span>
       <p>ffmpeg builds 1080×1920 H.264: reframe, duck the source, burn captions, title, cards and credit.</p><code class="cmd">clipper render</code></div>
-    <div class="stage todo"><span class="n">8 · M8</span><h3>Review queue</h3><span class="chip todo">○ planned</span>
-      <p>A local page to watch, edit the hook, approve or reject and re-render. Until then every clip waits as <code>pending</code>.</p></div>
+    <div class="stage built"><span class="n">8 · M8</span><h3>Review queue</h3><span class="chip built">✓ built</span>
+      <p>A local page on 127.0.0.1 to watch each clip, see its credits and flags, edit the text, approve or reject. Edits are checked like written plans and render again. <code>clipper run</code> batches trends through render.</p><code class="cmd">clipper review</code></div>
     <div class="stage todo"><span class="n">9 · M9 to M11</span><h3>Publisher</h3><span class="chip todo">○ planned</span>
       <p>YouTube upload with the synthetic-content flag, Instagram Reels through the Graph API, and a scheduler.</p></div>
     <div class="stage todo"><span class="n">10 · M12</span><h3>Analytics</h3><span class="chip todo">○ planned</span>
@@ -338,6 +339,11 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
       <li class="b"><i>●</i><code>edit/montage.py</code><span>multi-shot render, cut timing</span></li>
       <li class="b"><i>●</i><code>captions · reframe</code><span>ASS karaoke, center or face crop</span></li>
       <li class="t"><i>○</i><code>kokoro.py · piper.py</code><span>offline voices</span></li></ul></div>
+    <div class="pkg"><header><b>review/ and batch.py</b><span>M8 · 438 lines + batch</span></header><ul>
+      <li class="b"><i>●</i><code>review/service.py</code><span>queue, flags, edit checks, re-render</span></li>
+      <li class="b"><i>●</i><code>review/app.py</code><span>FastAPI on 127.0.0.1, JSON writes only</span></li>
+      <li class="b"><i>●</i><code>review/page.py</code><span>one HTML page, no innerHTML</span></li>
+      <li class="b"><i>●</i><code>batch.py</code><span>trends to render for the top N topics</span></li></ul></div>
     <div class="pkg"><header><b>top level</b><span>1,261 lines</span></header><ul>
       <li class="b"><i>●</i><code>cli.py</code><span>doctor, render, make, trends, topics, gather, plan</span></li>
       <li class="b"><i>●</i><code>pipeline.py</code><span>one function per stage</span></li>
@@ -470,7 +476,7 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
     <tr><td class="k">3 · Few seconds, credited, license recorded</td><td><span class="chip built">✓ built</span></td><td><code>Asset.license</code> on every row. Caps: 10 s per asset for CC-BY, public domain, stock and local; 5 s standard; 3 s unknown; 12 s per clip. Enforced when planning, in <code>render_plan</code> and again inside the renderers. Credit line burned on screen.</td></tr>
     <tr><td class="k">4 · Rotating styles</td><td><span class="chip built">✓ built</span></td><td>Each plan gets the least recently used of the three styles in <code>styles.yaml</code> (look and voice), unless <code>--style</code> is given. <code>guards.rotate_styles</code> turns it off.</td></tr>
     <tr><td class="k">5 · Similarity check and daily cap</td><td><span class="chip built">✓ built, lexical</span></td><td>A new script is compared with the last 50 clips that were not rejected (cosine over content words and word pairs, threshold 0.5), and may not open with the same three words as one of the last 10. A repeat goes back to the writer with the match. Clips are capped at 5 per rolling 24 hours. Overrides: <code>--allow-similar</code>, <code>--ignore-cap</code>. Word overlap does not see paraphrases; embeddings would.</td></tr>
-    <tr><td class="k">6 · Human approves every clip</td><td><span class="chip part">◐ partial</span></td><td>Every render is saved <code>review_status=pending</code>. No publisher exists yet, so nothing can post. The review page arrives in M8.</td></tr>
+    <tr><td class="k">6 · Human approves every clip</td><td><span class="chip built">✓ built</span></td><td>Every render is saved <code>review_status=pending</code>, and only the review page (<code>clipper review</code>) changes it. It shows credits, license warnings and flags before you approve. No publisher exists yet, so nothing can post; M9 must refuse to upload anything not approved.</td></tr>
     <tr><td class="k">7 · Skip sensitive topics, no imitation voices</td><td><span class="chip part">◐ partial</span></td><td>Whole-word blocklist by category at the radar, the planner and the finished script, plus the writer’s own <code>sensitive</code> flag. A name with no context can still slip through. Voices are stock neural voices, not real people.</td></tr>
     <tr><td class="k">8 · Synthetic-content flag</td><td><span class="chip todo">○ planned · M9</span></td><td>Set at upload when AI visuals depict real events. No AI visuals are generated today, so it does not apply yet.</td></tr>
     </tbody></table></div>
@@ -497,9 +503,9 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
       <li>Scripts too similar to the last 50, or opening alike, go back to the writer</li>
       <li>Categorised whole-word sensitive filter, also run on the finished script</li>
       <li>Daily clip cap of 5 per rolling 24 hours</li></ul><code>clipper guards</code></div><span class="chip built">✓ built</span></div>
-    <div class="m next"><b>M8</b><div><h3>Review queue and <code>clipper run</code></h3><p>A local FastAPI page to watch, edit the hook or caption, approve or reject and re-render. <code>clipper run</code> chains trends through render for the top N topics.</p></div><span class="chip todo">○ planned</span></div>
+    <div class="m"><b>M8</b><div><h3>Review queue and <code>clipper run</code></h3><p>A local FastAPI page to watch, edit the hook or caption, approve or reject and re-render. <code>clipper run</code> chains trends through render for the top N topics.</p><code>clipper review</code></div><span class="chip built">✓ built</span></div>
     <div class="phase-label">Phase 3 · publish and schedule</div>
-    <div class="m"><b>M9</b><div><h3>YouTube upload</h3><p>OAuth, <code>videos.insert</code> with title, tags and the synthetic-content flag. 1,600 quota units per upload, about 6 a day free.</p></div><span class="chip todo">○ planned</span></div>
+    <div class="m next"><b>M9</b><div><h3>YouTube upload</h3><p>OAuth, <code>videos.insert</code> with title, tags and the synthetic-content flag. 1,600 quota units per upload, about 6 a day free.</p></div><span class="chip todo">○ planned</span></div>
     <div class="m"><b>M10</b><div><h3>Instagram Reels upload</h3><p>Graph API container flow with a temporary public URL. Needs a Business or Creator account linked to a Facebook Page.</p></div><span class="chip todo">○ planned</span></div>
     <div class="m"><b>M11</b><div><h3>Scheduler</h3><p>GitHub Actions cron or a laptop cron; approved clips post at set times.</p></div><span class="chip todo">○ planned</span></div>
     <div class="phase-label">Phase 4 · learn and grow</div>
@@ -517,11 +523,11 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
   </div>
   <div class="gaps">
     <div class="gap"><h3><span class="dot lo"></span>Pexels not tried live</h3><p>Text-plus-stock now runs live on Pixabay. The Pexels code path is only tested on mocks until a <code>PEXELS_KEY</code> is added.</p></div>
-    <div class="gap"><h3><span class="dot hi"></span>Source quality varies</h3><p>The live CC video carried the channel’s own banner on every shot, and YouTube’s “Creative Commons” label is set by the uploader, so a re-upload can carry it. Check the original source before posting.</p></div>
+    <div class="gap"><h3><span class="dot hi"></span>Source quality varies</h3><p>The live CC videos carried the channel’s own banner, black bars and, in the Starship clip, a burned-in Russian subtitle. YouTube’s “Creative Commons” label is set by the uploader, so a re-upload can carry it. The review page flags third-party footage; check the original source and reject clips like that.</p></div>
     <div class="gap"><h3><span class="dot mid"></span>Sensitive filter is keywords</h3><p>Whole words now, in four categories, also checked on the finished script. A name with no context (a shooter’s Wikipedia page) can still pass, and “shooting star” would be skipped. There is no separate LLM classifier; the writer’s own flag is the second check. Your review is the backstop.</p></div>
     <div class="gap"><h3><span class="dot mid"></span>Script quality is generic</h3><p>The local 7B model writes flat lines and sometimes fails all three validation attempts. Gemini or Groq should write better, but neither has a key or a live test.</p></div>
     <div class="gap"><h3><span class="dot mid"></span>Footage choice is shallow</h3><p>Shots are assigned by order and scene length, not by meaning. Stock clips have no descriptions for the model to match, and the slate check is a brightness heuristic. The live text-stock clip used Hubble-era shuttle footage under a Roman Telescope story.</p></div>
-    <div class="gap"><h3><span class="dot mid"></span>No review step yet</h3><p>Clips wait in <code>data/out/</code> as pending. You watch the MP4 yourself until M8 adds the page.</p></div>
+    <div class="gap"><h3><span class="dot mid"></span>Review page tested lightly in a browser</h3><p>The logic and the API are covered by 25 tests, and the page was loaded and screenshotted once. The buttons have not been clicked through in a browser, and it has no keyboard shortcuts or mobile polish yet.</p></div>
     <div class="gap"><h3><span class="dot lo"></span>Similarity is word overlap</h3><p>Topic clustering and the script similarity check use shared words, not embeddings, so a paraphrase can get through. Sentence-transformers is the upgrade if it proves too coarse.</p></div>
     <div class="gap"><h3><span class="dot lo"></span>Face crop untested on faces</h3><p>OpenCV face centering is covered by tests on synthetic video. Real footage with people has not been tried.</p></div>
     <div class="gap"><h3><span class="dot lo"></span>No schema migrations</h3><p>If a model gains a column, the old <code>clipper.db</code> must be moved aside. Fine for now; costly once real data piles up.</p></div>
@@ -535,7 +541,7 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
     <h2>Health of the build</h2>
   </div>
   <div class="cols3">
-    <div class="card"><h3>Tests per milestone</h3><div class="tests" role="img" aria-label="Tests per file: M1 7, M2 14, M3 analyze 10, M3 pipeline 10, M3 write 19, M4 20, M5 32, M6 41, M7 20">
+    <div class="card"><h3>Tests per milestone</h3><div class="tests" role="img" aria-label="Tests per file: M1 7, M2 14, M3 analyze 10, M3 pipeline 10, M3 write 19, M4 20, M5 32, M6 41, M7 20, M8 25">
       <div><span>M1 scaffold</span><span class="bar" style="width:17%"></span><em>7</em></div>
       <div><span>M2 render</span><span class="bar" style="width:34%"></span><em>14</em></div>
       <div><span>M3 analyze</span><span class="bar" style="width:24%"></span><em>10</em></div>
@@ -544,18 +550,20 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
       <div><span>M4 trends</span><span class="bar" style="width:49%"></span><em>20</em></div>
       <div><span>M5 gather</span><span class="bar" style="width:78%"></span><em>32</em></div>
       <div><span>M6 montage</span><span class="bar" style="width:100%"></span><em>41</em></div>
-      <div><span>M7 guards</span><span class="bar" style="width:49%"></span><em>20</em></div></div>
-      <p>Total 173. They use a scripted LLM, a fake TTS and a synthetic fixture video, so the suite never touches the network.</p></div>
+      <div><span>M7 guards</span><span class="bar" style="width:49%"></span><em>20</em></div>
+      <div><span>M8 review</span><span class="bar" style="width:61%"></span><em>25</em></div></div>
+      <p>Total 198. They use a scripted LLM, a fake TTS and a synthetic fixture video, so the suite never touches the network.</p></div>
     <div class="card"><h3>Lines of source by package</h3><div class="loc">
       <div><span>write/</span><span class="bar" style="width:98%"></span><em>683</em></div>
+      <div><span>review/</span><span class="bar" style="width:63%"></span><em>438</em></div>
       <div><span>edit/</span><span class="bar" style="width:87%"></span><em>607</em></div>
       <div><span>trends/</span><span class="bar" style="width:71%"></span><em>497</em></div>
       <div><span>gather/</span><span class="bar" style="width:56%"></span><em>395</em></div>
       <div><span>analyze/</span><span class="bar" style="width:54%"></span><em>380</em></div>
       <div><span>voice/</span><span class="bar" style="width:18%"></span><em>123</em></div>
-      <div><span>top level</span><span class="bar" style="width:100%"></span><em>1,407</em></div>
-      <div><span>tests</span><span class="bar t" style="width:100%"></span><em>2,315</em></div></div>
-      <p>Test code is a little over half the size of the source it covers: 2,315 lines against 4,092.</p></div>
+      <div><span>top level</span><span class="bar" style="width:100%"></span><em>1,574</em></div>
+      <div><span>tests</span><span class="bar t" style="width:100%"></span><em>2,620</em></div></div>
+      <p>Test code is a little over half the size of the source it covers: 2,620 lines against 4,697.</p></div>
     <div class="card"><h3>Data in the local database</h3><div class="loc">
       <div><span>topics</span><span class="bar" style="width:100%"></span><em>31</em></div>
       <div><span>assets</span><span class="bar" style="width:23%"></span><em>7</em></div>
@@ -589,6 +597,8 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
     <tr><td class="k"><code>clipper gather --topic ID</code></td><td>Articles, Creative Commons video and stock footage, licenses recorded</td></tr>
     <tr><td class="k"><code>clipper plan --topic ID [--render]</code></td><td>Montage or text-stock plan from gathered assets, optionally rendered</td></tr>
     <tr><td class="k"><code>clipper make --url URL</code></td><td>One video URL to a finished single-window clip</td></tr>
+    <tr><td class="k"><code>clipper run --top N</code></td><td>Trends, gather, write and render for the top N topics; every clip is left pending</td></tr>
+    <tr><td class="k"><code>clipper review</code></td><td>Local review page: watch, edit text, approve or reject. Nothing is posted</td></tr>
     <tr><td class="k"><code>clipper guards</code></td><td>Daily cap used, next style in the rotation, similarity history size, sensitive categories</td></tr>
     <tr><td class="k"><code>clipper render --plan-id N</code></td><td>Re-render a saved plan; or render from flags with <code>--video --start --end --script</code></td></tr>
     </tbody></table></div>
