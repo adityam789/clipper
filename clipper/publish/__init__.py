@@ -53,6 +53,47 @@ def next_approved(engine: Engine) -> int | None:
     return clip.id if clip else None
 
 
+def _upload_of(engine: Engine, clip_id: int) -> Upload:
+    with Session(engine) as s:
+        up = s.exec(select(Upload).where(Upload.clip_id == clip_id, Upload.platform == "youtube")).first()
+    if up is None or not up.platform_id:
+        raise PublishError(f"clip {clip_id} is not on YouTube yet.")
+    return up
+
+
+def current_visibility(cfg: Config, engine: Engine, clip_id: int, *, client: httpx.Client | None = None) -> str:
+    """What YouTube says the uploaded clip's visibility is right now."""
+    up = _upload_of(engine, clip_id)
+    own = client is None
+    client = client or httpx.Client(timeout=30.0)
+    try:
+        return youtube.get_privacy(youtube.access_token(cfg, client), up.platform_id, client)
+    finally:
+        if own:
+            client.close()
+
+
+def set_visibility(cfg: Config, engine: Engine, clip_id: int, privacy: str, *, client: httpx.Client | None = None) -> None:
+    """Change an uploaded clip's visibility. Making it more visible needs the clip to still be approved (guard 6);
+    making it private is always allowed."""
+    if privacy not in PRIVACY:
+        raise PublishError(f"privacy must be one of {', '.join(PRIVACY)}")
+    up = _upload_of(engine, clip_id)
+    if privacy != "private":
+        clip, _, _ = _load(engine, clip_id)
+        if clip.review_status != "approved":
+            raise PublishError(f"clip {clip_id} is {clip.review_status}, not approved, so it cannot be made {privacy}.")
+    if not youtube.can_manage(cfg):
+        raise PublishError("this sign-in cannot edit videos. Run `clipper auth youtube --manage` to allow it.")
+    own = client is None
+    client = client or httpx.Client(timeout=30.0)
+    try:
+        youtube.set_privacy(youtube.access_token(cfg, client), up.platform_id, privacy, client)
+    finally:
+        if own:
+            client.close()
+
+
 def _load(engine: Engine, clip_id: int) -> tuple[Clip, ClipPlan, list[tuple[str, str | None, str | None]]]:
     with Session(engine) as s:
         clip = s.get(Clip, clip_id)

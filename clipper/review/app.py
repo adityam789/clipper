@@ -13,7 +13,8 @@ from pydantic import BaseModel
 from sqlalchemy.engine import Engine
 
 from clipper.config import Config
-from clipper.publish import PRIVACY, PublishError, publish_clip
+from clipper.publish import PRIVACY, PublishError, current_visibility, publish_clip, set_visibility
+from clipper.publish import youtube
 from clipper.review import service
 from clipper.review.page import PAGE
 
@@ -28,6 +29,11 @@ class PublishBody(BaseModel):
     synthetic: bool = False
     dry_run: bool = True  # the safe default: show what would be sent
     confirm_public: bool = False  # a public upload needs this on top of the click
+
+
+class VisibilityBody(BaseModel):
+    privacy: str
+    confirm_public: bool = False
 
 
 def create_app(cfg: Config, engine: Engine, *, synth=None, http_client: httpx.Client | None = None) -> FastAPI:
@@ -98,5 +104,29 @@ def create_app(cfg: Config, engine: Engine, *, synth=None, http_client: httpx.Cl
         except httpx.HTTPError as exc:  # network trouble: say which kind, never echo request details
             raise HTTPException(502, f"could not reach YouTube ({exc.__class__.__name__})") from exc
         return done.model_dump(mode="json")
+
+    @app.get("/api/clips/{clip_id}/visibility")
+    def visibility(clip_id: int) -> dict:
+        out = {"can_manage": youtube.can_manage(cfg), "privacy": None, "error": None}
+        try:
+            out["privacy"] = current_visibility(cfg, engine, clip_id, client=http_client)
+        except PublishError as exc:
+            out["error"] = str(exc)
+        except httpx.HTTPError as exc:
+            out["error"] = f"could not reach YouTube ({exc.__class__.__name__})"
+        return out
+
+    @app.post("/api/clips/{clip_id}/visibility")
+    def change_visibility(clip_id: int, body: VisibilityBody) -> dict:
+        if body.privacy == "public" and not body.confirm_public:
+            raise HTTPException(400, "making a video public needs confirm_public")
+        try:
+            with upload_lock:
+                set_visibility(cfg, engine, clip_id, body.privacy, client=http_client)
+        except PublishError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except httpx.HTTPError as exc:
+            raise HTTPException(502, f"could not reach YouTube ({exc.__class__.__name__})") from exc
+        return {"privacy": body.privacy}
 
     return app

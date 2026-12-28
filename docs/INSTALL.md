@@ -97,7 +97,9 @@ uv run clipper publish --clip 7 --dry-run   # prints the exact title, descriptio
 uv run clipper publish --clip 7             # uploads as private
 ```
 
-Only clips you approved in `clipper review` can be uploaded, each only once, at most 5 per rolling 24 hours (`publish.youtube.max_uploads_per_day`). Uploads start **private**; check them in YouTube Studio and change the visibility there.
+Only clips you approved in `clipper review` can be uploaded, each only once, at most 5 per rolling 24 hours (`publish.youtube.max_uploads_per_day`). Uploads start **private**; check them in YouTube Studio, or change the visibility on the review page (below).
+
+**Changing visibility from the review page.** By default Clipper asks Google only for permission to upload, which cannot edit or delete anything. To use the page's *Change visibility* control, sign in once more with `uv run clipper auth youtube --manage`. That asks for the broader `youtube` permission (edit and delete your videos, playlists and comments, change channel settings), so keep `data/youtube_token.json` private. Skip it if you would rather change visibility in YouTube Studio. Making a video more visible needs the clip to still be approved; making it private always works.
 
 Things to know before you rely on it (from YouTube's documentation as I know it; confirm against the current docs):
 

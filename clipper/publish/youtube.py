@@ -27,7 +27,10 @@ from clipper.config import Config
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos"
-SCOPE = "https://www.googleapis.com/auth/youtube.upload"
+VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos"
+SCOPE = "https://www.googleapis.com/auth/youtube.upload"  # the default: upload only
+SCOPE_MANAGE = "https://www.googleapis.com/auth/youtube"  # opt-in (`auth youtube --manage`): also edit videos
+_MUTABLE_STATUS = ("privacyStatus", "embeddable", "license", "publicStatsViewable", "selfDeclaredMadeForKids", "containsSyntheticMedia")
 
 
 class PublishError(RuntimeError):
@@ -65,7 +68,15 @@ def load_token(cfg: Config) -> dict:
     return json.loads(path.read_text())
 
 
-def _token_from(resp: httpx.Response, previous: dict | None = None) -> dict:
+def can_manage(cfg: Config) -> bool:
+    """True when the saved token was granted the broader permission needed to edit a video's visibility."""
+    try:
+        return SCOPE_MANAGE in str(load_token(cfg).get("scope", "")).split()
+    except (PublishError, ValueError):
+        return False
+
+
+def _token_from(resp: httpx.Response, previous: dict | None = None, scope: str | None = None) -> dict:
     try:
         body = resp.json()
     except ValueError:
@@ -78,6 +89,7 @@ def _token_from(resp: httpx.Response, previous: dict | None = None) -> dict:
         "access_token": body["access_token"],
         "refresh_token": body.get("refresh_token") or (previous or {}).get("refresh_token"),
         "expires_at": time.time() + int(body.get("expires_in", 3600)),
+        "scope": body.get("scope") or scope or (previous or {}).get("scope", ""),
     }
 
 
@@ -105,9 +117,9 @@ def _pkce() -> tuple[str, str]:
     return verifier, challenge
 
 
-def auth_url(client_id: str, redirect_uri: str, challenge: str, state: str) -> str:
+def auth_url(client_id: str, redirect_uri: str, challenge: str, state: str, scope: str = SCOPE) -> str:
     return AUTH_URL + "?" + urlencode({
-        "client_id": client_id, "redirect_uri": redirect_uri, "response_type": "code", "scope": SCOPE,
+        "client_id": client_id, "redirect_uri": redirect_uri, "response_type": "code", "scope": scope,
         "code_challenge": challenge, "code_challenge_method": "S256", "state": state,
         "access_type": "offline", "prompt": "consent",
     })
@@ -130,9 +142,12 @@ class _Catcher(BaseHTTPRequestHandler):
 
 def authorize(
     cfg: Config, client: httpx.Client, *, open_url: Callable[[str], object] = webbrowser.open, timeout: float = 180.0,
-    say: Callable[[str], None] = lambda m: None,
+    say: Callable[[str], None] = lambda m: None, manage: bool = False,
 ) -> None:
-    """Open the consent page, catch the redirect, exchange the code, save the token."""
+    """Open the consent page, catch the redirect, exchange the code, save the token.
+
+    `manage=True` asks for the broader permission that lets Clipper change an uploaded video's visibility."""
+    scope = SCOPE_MANAGE if manage else SCOPE
     cid, secret = client_credentials()
     verifier, challenge = _pkce()
     state = secrets.token_urlsafe(16)
@@ -140,7 +155,7 @@ def authorize(
     server.result = None
     server.timeout = 1.0
     redirect = f"http://127.0.0.1:{server.server_port}"
-    url = auth_url(cid, redirect, challenge, state)
+    url = auth_url(cid, redirect, challenge, state, scope)
     say(f"Opening your browser. If nothing opens, visit:\n{url}")
     threading.Thread(target=open_url, args=(url,), daemon=True).start()
     deadline = time.time() + timeout
@@ -160,7 +175,7 @@ def authorize(
         "client_id": cid, "client_secret": secret, "code": result["code"], "code_verifier": verifier,
         "grant_type": "authorization_code", "redirect_uri": redirect,
     })
-    token = _token_from(resp)
+    token = _token_from(resp, scope=scope)
     if not token["refresh_token"]:
         raise PublishError("Google returned no refresh token. Remove Clipper at myaccount.google.com/permissions and retry.")
     save_token(cfg, token)
@@ -211,6 +226,29 @@ def upload_video(token: str, path: Path, metadata: dict, client: httpx.Client) -
         raise PublishError("YouTube accepted the upload but returned no video id; check YouTube Studio before retrying.") from exc
 
 
+def get_privacy(token: str, video_id: str, client: httpx.Client) -> str:
+    return _status(token, video_id, client)["privacyStatus"]
+
+
+def _status(token: str, video_id: str, client: httpx.Client) -> dict:
+    resp = client.get(VIDEOS_URL, params={"part": "status", "id": video_id}, headers={"Authorization": f"Bearer {token}"})
+    _check(resp, "reading the video")
+    items = resp.json().get("items") or []
+    if not items:
+        raise PublishError("that video is not on your channel any more (deleted, or a different account).")
+    return items[0]["status"]
+
+
+def set_privacy(token: str, video_id: str, privacy: str, client: httpx.Client) -> None:
+    """Change visibility only. `videos.update` replaces the whole status part, so read it first and send back
+    every setting that can be edited, unchanged, with just privacyStatus different."""
+    status = {k: v for k, v in _status(token, video_id, client).items() if k in _MUTABLE_STATUS}
+    status["privacyStatus"] = privacy
+    resp = client.put(VIDEOS_URL, params={"part": "status"}, json={"id": video_id, "status": status},
+                      headers={"Authorization": f"Bearer {token}"})
+    _check(resp, "changing visibility")
+
+
 def _check(resp: httpx.Response, what: str) -> None:
     if resp.status_code < 400:
         return
@@ -222,6 +260,8 @@ def _check(resp: httpx.Response, what: str) -> None:
         reason, message = "", ""
     if reason in ("quotaExceeded", "dailyLimitExceeded"):
         raise PublishError("the YouTube API quota is used up for today (an upload costs 1,600 of 10,000 units). Try tomorrow.")
+    if reason == "insufficientPermissions" or "insufficient" in message.lower():
+        raise PublishError("this sign-in cannot edit videos. Run `clipper auth youtube --manage` to allow it.")
     if resp.status_code == 401:
         raise PublishError("YouTube rejected the sign-in. Run `clipper auth youtube` again.")
     raise PublishError(f"YouTube error while {what}: HTTP {resp.status_code} {reason} {message}".strip())

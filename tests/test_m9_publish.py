@@ -70,6 +70,12 @@ class Google:
         self.token_reply = token_reply
         self.init_status = init_status
         self.put_reply = put_reply or {"id": "vid123"}
+        self.videos_error = False
+        self.video_status = {
+            "privacyStatus": "private", "publishAt": "2030-01-01T00:00:00Z", "embeddable": True, "publicStatsViewable": False,
+            "license": "youtube", "selfDeclaredMadeForKids": False, "containsSyntheticMedia": True,
+            "uploadStatus": "processed", "madeForKids": False,
+        }
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -82,6 +88,16 @@ class Google:
             return httpx.Response(200, headers={"location": "https://upload.example/session/1"})
         if request.url.host == "upload.example" and request.method == "PUT":
             return httpx.Response(200, json=self.put_reply)
+        if request.url.path == "/youtube/v3/videos":
+            if self.videos_error:
+                return httpx.Response(403, json={"error": {"message": "Request had insufficient authentication scopes.",
+                                                           "errors": [{"reason": "insufficientPermissions"}]}})
+            if request.method == "GET":
+                items = [{"id": "vid123", "status": self.video_status}] if self.video_status else []
+                return httpx.Response(200, json={"items": items})
+            if request.method == "PUT":
+                self.video_status = json.loads(request.content)["status"]
+                return httpx.Response(200, json={"id": "vid123"})
         return httpx.Response(404)
 
     def client(self) -> httpx.Client:
@@ -415,3 +431,87 @@ def test_page_explains_a_missing_sign_in(cfg, engine, approved):
     client, _ = web(cfg, engine)  # no token file
     r = client.post(f"/api/clips/{approved}/publish", json={"dry_run": False})
     assert r.status_code == 400 and "auth youtube" in r.json()["detail"]
+
+
+# --- changing visibility after upload ------------------------------------------------------------
+
+def uploaded_clip(cfg, engine, approved, *, manage=True):
+    """An approved clip that is already on YouTube, with a token that may or may not allow editing."""
+    youtube.save_token(cfg, {"access_token": "access-1", "refresh_token": "r", "expires_at": time.time() + 3600,
+                             "scope": youtube.SCOPE_MANAGE if manage else youtube.SCOPE})
+    with session_scope(engine) as s:
+        s.add(Upload(clip_id=approved, platform="youtube", platform_id="vid123", posted_at=utcnow()))
+    return approved
+
+
+def test_sign_in_asks_for_the_broader_permission_only_when_told_to(cfg):
+    g = Google(token_reply={"access_token": "a", "refresh_token": "r", "expires_in": 3600})
+    plain, wide = browser(), browser()
+    youtube.authorize(cfg, g.client(), open_url=plain, timeout=10)
+    assert plain.seen["scope"] == youtube.SCOPE and not youtube.can_manage(cfg)
+    youtube.authorize(cfg, g.client(), open_url=wide, timeout=10, manage=True)
+    assert wide.seen["scope"] == youtube.SCOPE_MANAGE and youtube.can_manage(cfg)
+
+
+def test_a_refresh_keeps_the_granted_scope(cfg):
+    youtube.save_token(cfg, {"access_token": "old", "refresh_token": "r", "expires_at": 0, "scope": youtube.SCOPE_MANAGE})
+    youtube.access_token(cfg, Google().client())
+    assert youtube.can_manage(cfg)
+
+
+def test_changing_visibility_keeps_every_other_setting(cfg, engine, approved):
+    uploaded_clip(cfg, engine, approved)
+    g = Google()
+    assert pub.current_visibility(cfg, engine, approved, client=g.client()) == "private"
+    pub.set_visibility(cfg, engine, approved, "public", client=g.client())
+    sent = g.video_status
+    assert sent["privacyStatus"] == "public"
+    assert sent["embeddable"] is True and sent["license"] == "youtube" and sent["containsSyntheticMedia"] is True
+    assert "uploadStatus" not in sent and "madeForKids" not in sent  # read-only fields are not sent back
+
+
+def test_visibility_needs_the_broader_sign_in(cfg, engine, approved):
+    uploaded_clip(cfg, engine, approved, manage=False)
+    g = Google()
+    with pytest.raises(PublishError, match="--manage"):
+        pub.set_visibility(cfg, engine, approved, "unlisted", client=g.client())
+    assert g.requests == []
+    g.videos_error = True  # and if Google itself says the scope is too small
+    youtube.save_token(cfg, {"access_token": "a", "refresh_token": "r", "expires_at": time.time() + 3600, "scope": youtube.SCOPE_MANAGE})
+    with pytest.raises(PublishError, match="--manage"):
+        pub.set_visibility(cfg, engine, approved, "unlisted", client=g.client())
+
+
+def test_a_clip_that_is_no_longer_approved_cannot_be_made_more_visible(cfg, engine, approved):
+    uploaded_clip(cfg, engine, approved)
+    service.set_status(engine, approved, "rejected")
+    g = Google()
+    with pytest.raises(PublishError, match="not approved"):
+        pub.set_visibility(cfg, engine, approved, "public", client=g.client())
+    pub.set_visibility(cfg, engine, approved, "private", client=g.client())  # hiding it is always allowed
+
+
+def test_visibility_of_a_clip_that_was_never_uploaded(cfg, engine, approved):
+    youtube.save_token(cfg, {"access_token": "a", "refresh_token": "r", "expires_at": time.time() + 3600, "scope": youtube.SCOPE_MANAGE})
+    with pytest.raises(PublishError, match="not on YouTube"):
+        pub.set_visibility(cfg, engine, approved, "public", client=Google().client())
+
+
+def test_page_shows_and_changes_visibility(cfg, engine, approved):
+    uploaded_clip(cfg, engine, approved)
+    client, google = web(cfg, engine)
+    assert client.get(f"/api/clips/{approved}/visibility").json() == {"can_manage": True, "privacy": "private", "error": None}
+    no = client.post(f"/api/clips/{approved}/visibility", json={"privacy": "public"})
+    assert no.status_code == 400 and "confirm_public" in no.json()["detail"]
+    assert google.video_status["privacyStatus"] == "private"
+    ok = client.post(f"/api/clips/{approved}/visibility", json={"privacy": "public", "confirm_public": True})
+    assert ok.status_code == 200 and google.video_status["privacyStatus"] == "public"
+    assert client.post(f"/api/clips/{approved}/visibility", json={"privacy": "friends"}).status_code == 400
+    forged = client.post(f"/api/clips/{approved}/visibility", json={"privacy": "private"}, headers={"Origin": "https://evil.example"})
+    assert forged.status_code == 403
+
+
+def test_page_reports_visibility_problems_instead_of_failing(cfg, engine, approved):
+    client, _ = web(cfg, engine)  # never uploaded, no token
+    body = client.get(f"/api/clips/{approved}/visibility").json()
+    assert body["privacy"] is None and body["can_manage"] is False and "not on YouTube" in body["error"]

@@ -5,6 +5,7 @@ Milestones follow [docs/PLAN.md](docs/PLAN.md). Versions are tags on this repo.
 ## Unreleased
 
 - **Publish from the review page.** An approved, not yet uploaded clip shows a Publish box: pick visibility (private by default) and the synthetic flag, preview exactly what would be sent (a dry run), then click Upload and confirm. Public uploads need an extra confirmation. It uses the same `publish_clip` checks as the CLI, and a lock stops a double click from uploading twice.
+- **Change visibility after upload.** Uploaded clips show their current YouTube visibility with a control to change it. It needs the broader permission, which is opt-in: `clipper auth youtube --manage` (the default sign-in still only allows uploads). The update reads the video's settings first and sends them back unchanged except visibility; a clip that is no longer approved cannot be made more visible.
 - Fix: `clipper uploads` crashed on a missing import (found on first real use; now tested).
 
 ## v0.9.0 (M9)

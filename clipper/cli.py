@@ -406,7 +406,9 @@ app.add_typer(auth_app, name="auth")
 
 
 @auth_app.command("youtube")
-def auth_youtube() -> None:
+def auth_youtube(
+    manage: bool = typer.Option(False, "--manage", help="Also allow editing videos (needed to change visibility after upload). Broader than the default."),
+) -> None:
     """Sign in to YouTube once (opens your browser). The token stays in data/youtube_token.json."""
     import httpx
 
@@ -415,10 +417,10 @@ def auth_youtube() -> None:
     cfg = get_config()
     try:
         with httpx.Client(timeout=20.0) as client:
-            youtube.authorize(cfg, client, say=typer.echo)
+            youtube.authorize(cfg, client, say=typer.echo, manage=manage)
     except youtube.PublishError as exc:
         raise fail(str(exc)) from exc
-    typer.echo(f"signed in. token saved to {youtube.token_path(cfg)} (readable only by you)")
+    typer.echo(f"signed in{' with permission to edit videos' if manage else ''}. token saved to {youtube.token_path(cfg)} (readable only by you)")
 
 
 @app.command()

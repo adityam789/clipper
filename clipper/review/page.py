@@ -73,6 +73,23 @@ function load(){
   });
 }
 function field(label,node){return el("div",{},[el("label",{text:label}),node])}
+function visibilityBox(c,say,busy){
+  var box=el("div",{class:"pub"},[el("h2",{text:"On YouTube"})]);
+  var state=el("div",{class:"meta",text:"Checking visibility..."});box.appendChild(state);
+  api("/api/clips/"+c.id+"/visibility").then(function(v){
+    if(v.error){state.textContent=v.error;return}
+    state.textContent="Visibility now: "+v.privacy;
+    if(!v.can_manage){box.appendChild(el("div",{class:"flag",text:"To change it here, run `clipper auth youtube --manage` once (it asks Google for permission to edit your videos). Until then, change it in YouTube Studio."}));return}
+    var sel=el("select",{});["private","unlisted","public"].forEach(function(p){sel.appendChild(el("option",{value:p,text:p}))});sel.value=v.privacy;
+    var go=el("button",{class:"act pri",text:"Change visibility"});
+    go.onclick=function(){if(sel.value===v.privacy){say("Already "+v.privacy+".");return}
+      var ask=sel.value==="public"?"Make this video PUBLIC? Anyone can watch it right away.":"Change this video to "+sel.value+"?";
+      if(!window.confirm(ask))return;busy(true);say("Changing...");
+      post("/api/clips/"+c.id+"/visibility",{privacy:sel.value,confirm_public:sel.value==="public"}).then(function(){show(c.id).then(function(){var m=document.querySelector(".msg");if(m){m.textContent="Visibility is now "+sel.value;m.className="msg good"}})}).catch(function(e){say(e.message,"err");busy(false)})};
+    box.appendChild(field("Change to",sel));box.appendChild(el("div",{class:"bar"},[go]));
+  }).catch(function(e){state.textContent=e.message});
+  return box;
+}
 function publishBox(c,say,busy){
   var box=el("div",{class:"pub"},[el("h2",{text:"Publish to YouTube"})]);
   var priv=el("select",{});["private","unlisted","public"].forEach(function(p){var o=el("option",{value:p,text:p});priv.appendChild(o)});priv.value=c.publish_privacy;
@@ -124,7 +141,7 @@ function show(id){
     if(c.uploaded){info.appendChild(el("div",{class:"meta",text:"uploaded: "+c.uploaded}))}
     c.flags.forEach(function(f){info.appendChild(el("div",{class:"flag",text:f}))});
     var left=el("div",{},[vid]);
-    var pub=c.status==="approved"&&!c.uploaded?publishBox(c,say,busy):null;
+    var pub=c.uploaded?visibilityBox(c,say,busy):(c.status==="approved"?publishBox(c,say,busy):null);
     var right=el("div",{},[info,field("Hook (first sentence, spoken)",hook),field("Script (the rest, one sentence per shot in montages)",script),
       field("Title",title),field("Description",desc),field("Hashtags",tags),field("On-screen cards, one per line (one per shot)",cards),
       field("Note",note),bar,msg].concat(pub?[pub]:[],[el("label",{text:"Footage and credits"})]));
