@@ -460,6 +460,7 @@ def uploads() -> None:
     """List what has been uploaded."""
     from rich.console import Console
     from rich.table import Table
+    from sqlmodel import Session, select
 
     from clipper.models import Upload
     from clipper.publish import watch_url

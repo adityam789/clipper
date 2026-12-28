@@ -334,3 +334,23 @@ def test_cli_publish_dry_run_and_refusals(cfg, engine, approved, monkeypatch):
         assert runner.invoke(cli_app, ["uploads"]).exit_code == 1  # nothing uploaded yet
     finally:
         config_mod.get_config.cache_clear()
+
+
+def test_uploads_command_lists_rows(tmp_path, monkeypatch):
+    from clipper.db import get_engine, init_db
+
+    monkeypatch.setenv("CLIPPER_HOME", str(tmp_path))
+    config_mod.get_config.cache_clear()
+    try:
+        empty = CliRunner().invoke(cli_app, ["uploads"])
+        assert empty.exit_code != 0 and "nothing uploaded yet" in empty.output
+
+        engine_ = get_engine(config_mod.get_config().paths.db)
+        init_db(engine_)
+        with session_scope(engine_) as s:
+            s.add(Upload(clip_id=7, platform="youtube", platform_id="abc123", posted_at=utcnow()))
+        shown = CliRunner().invoke(cli_app, ["uploads"])
+        assert shown.exit_code == 0, shown.output
+        assert "youtube.com/shorts/abc123" in shown.output.replace("\n", "")
+    finally:
+        config_mod.get_config.cache_clear()
