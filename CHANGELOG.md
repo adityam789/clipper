@@ -2,6 +2,11 @@
 
 Milestones follow [docs/PLAN.md](docs/PLAN.md). Versions are tags on this repo.
 
+## Unreleased
+
+- **Publish from the review page.** An approved, not yet uploaded clip shows a Publish box: pick visibility (private by default) and the synthetic flag, preview exactly what would be sent (a dry run), then click Upload and confirm. Public uploads need an extra confirmation. It uses the same `publish_clip` checks as the CLI, and a lock stops a double click from uploading twice.
+- Fix: `clipper uploads` crashed on a missing import (found on first real use; now tested).
+
 ## v0.9.0 (M9)
 
 - **YouTube upload.** `clipper auth youtube` signs in once (desktop OAuth with PKCE). `clipper publish --clip N | --next` uploads one approved clip as a resumable upload, private by default, with title, tags, footage credit, a text-to-speech note, `#Shorts` and the synthetic-content flag. Unapproved clips, repeat uploads, sensitive text and more than 5 uploads per 24 hours are refused; `--dry-run` shows the exact payload. `clipper uploads` lists them, and the review page shows the link.

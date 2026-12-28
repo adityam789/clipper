@@ -1,15 +1,19 @@
-"""The local review page (`clipper review`). Listens on 127.0.0.1 only; nothing is posted from here."""
+"""The local review page (`clipper review`). Listens on 127.0.0.1 only. The one thing that leaves the machine is
+an upload, and only when a person clicks Upload on a clip they approved (publish_clip re-checks guard 6)."""
 
 from __future__ import annotations
 
+import threading
 from urllib.parse import urlparse
 
+import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.engine import Engine
 
 from clipper.config import Config
+from clipper.publish import PRIVACY, PublishError, publish_clip
 from clipper.review import service
 from clipper.review.page import PAGE
 
@@ -19,7 +23,15 @@ class StatusBody(BaseModel):
     note: str | None = None
 
 
-def create_app(cfg: Config, engine: Engine, *, synth=None) -> FastAPI:
+class PublishBody(BaseModel):
+    privacy: str = "private"
+    synthetic: bool = False
+    dry_run: bool = True  # the safe default: show what would be sent
+    confirm_public: bool = False  # a public upload needs this on top of the click
+
+
+def create_app(cfg: Config, engine: Engine, *, synth=None, http_client: httpx.Client | None = None) -> FastAPI:
+    upload_lock = threading.Lock()  # two clicks must not upload the same clip twice
     app = FastAPI(title="Clipper review", docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
@@ -70,5 +82,21 @@ def create_app(cfg: Config, engine: Engine, *, synth=None) -> FastAPI:
         except Exception as exc:  # ffmpeg, TTS or a missing asset: say so instead of a bare 500
             raise HTTPException(500, f"re-render failed ({exc.__class__.__name__}): {exc}") from exc
         return {"clip_id": new_id}
+
+    @app.post("/api/clips/{clip_id}/publish")
+    def publish(clip_id: int, body: PublishBody) -> dict:
+        if body.privacy not in PRIVACY:
+            raise HTTPException(400, f"privacy must be one of {', '.join(PRIVACY)}")
+        if not body.dry_run and body.privacy == "public" and not body.confirm_public:
+            raise HTTPException(400, "a public upload needs confirm_public")
+        try:
+            with upload_lock:
+                done = publish_clip(cfg, engine, clip_id, client=http_client, privacy=body.privacy,
+                                    synthetic=body.synthetic, dry_run=body.dry_run)
+        except PublishError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except httpx.HTTPError as exc:  # network trouble: say which kind, never echo request details
+            raise HTTPException(502, f"could not reach YouTube ({exc.__class__.__name__})") from exc
+        return done.model_dump(mode="json")
 
     return app

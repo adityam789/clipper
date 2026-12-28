@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 import pytest
 from sqlmodel import Session, select
+from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from clipper import config as config_mod
@@ -21,6 +22,7 @@ from clipper.db import session_scope
 from clipper.models import Asset, Clip, ClipPlan, Upload, utcnow
 from clipper.publish import youtube
 from clipper.publish.youtube import PublishError
+from clipper.review.app import create_app
 from clipper.review import service
 from tests.test_m6_montage import engine  # noqa: F401  (fixture)
 
@@ -354,3 +356,62 @@ def test_uploads_command_lists_rows(tmp_path, monkeypatch):
         assert "youtube.com/shorts/abc123" in shown.output.replace("\n", "")
     finally:
         config_mod.get_config.cache_clear()
+
+
+# --- publishing from the review page -------------------------------------------------------------
+
+def web(cfg, engine, google=None):
+    google = google or Google()
+    return TestClient(create_app(cfg, engine, http_client=google.client()), base_url="http://127.0.0.1:8765"), google
+
+
+def test_page_preview_is_a_dry_run_that_sends_nothing(cfg, engine, approved):
+    client, google = web(cfg, engine)
+    r = client.post(f"/api/clips/{approved}/publish", json={})  # dry_run defaults to true
+    assert r.status_code == 200 and r.json()["dry_run"] is True and r.json()["metadata"]["status"]["privacyStatus"] == "private"
+    assert google.requests == []
+    view = client.get(f"/api/clips/{approved}").json()
+    assert view["publish_privacy"] == "private" and view["publish_synthetic"] is False and view["uploaded"] is None
+
+
+def test_page_upload_records_it_and_cannot_repeat(cfg, engine, approved):
+    write_token(cfg)
+    client, google = web(cfg, engine)
+    r = client.post(f"/api/clips/{approved}/publish", json={"dry_run": False, "privacy": "unlisted", "synthetic": True})
+    assert r.status_code == 200, r.text
+    assert r.json()["url"] == "https://www.youtube.com/shorts/vid123"
+    assert r.json()["metadata"]["status"]["privacyStatus"] == "unlisted" and r.json()["metadata"]["status"]["containsSyntheticMedia"] is True
+    assert client.get(f"/api/clips/{approved}").json()["uploaded"].endswith("vid123")
+    again = client.post(f"/api/clips/{approved}/publish", json={"dry_run": False})
+    assert again.status_code == 400 and "already uploaded" in again.json()["detail"]
+    assert sum(1 for q in google.requests if q.method == "PUT") == 1
+
+
+def test_page_refuses_unapproved_clips_and_bad_requests(cfg, engine, approved):
+    write_token(cfg)
+    client, google = web(cfg, engine)
+    service.set_status(engine, approved, "pending")
+    r = client.post(f"/api/clips/{approved}/publish", json={"dry_run": False})
+    assert r.status_code == 400 and "not approved" in r.json()["detail"]
+    service.set_status(engine, approved, "approved")
+    assert client.post(f"/api/clips/{approved}/publish", json={"privacy": "friends"}).status_code == 400
+    assert client.post("/api/clips/999/publish", json={}).status_code == 400
+    public = client.post(f"/api/clips/{approved}/publish", json={"dry_run": False, "privacy": "public"})
+    assert public.status_code == 400 and "confirm_public" in public.json()["detail"]
+    assert google.requests == []
+
+
+def test_page_upload_needs_a_same_origin_json_request(cfg, engine, approved):
+    write_token(cfg)
+    client, google = web(cfg, engine)
+    evil = client.post(f"/api/clips/{approved}/publish", json={"dry_run": False}, headers={"Origin": "https://evil.example"})
+    assert evil.status_code == 403
+    form = client.post(f"/api/clips/{approved}/publish", data={"dry_run": "false"})
+    assert form.status_code == 415
+    assert google.requests == []
+
+
+def test_page_explains_a_missing_sign_in(cfg, engine, approved):
+    client, _ = web(cfg, engine)  # no token file
+    r = client.post(f"/api/clips/{approved}/publish", json={"dry_run": False})
+    assert r.status_code == 400 and "auth youtube" in r.json()["detail"]

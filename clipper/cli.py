@@ -342,7 +342,7 @@ def review(
     port: int = typer.Option(8765, help="Port on 127.0.0.1."),
     open_browser: bool = typer.Option(True, "--open/--no-open", help="Open the page in your browser."),
 ) -> None:
-    """Open the local review page: watch each clip, edit its text, approve or reject. Nothing is posted."""
+    """Open the local review page: watch each clip, edit its text, approve or reject, and upload an approved clip when you click Upload."""
     import threading
     import webbrowser
 

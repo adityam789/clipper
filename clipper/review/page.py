@@ -33,12 +33,15 @@ button.ok{background:var(--ok);border-color:var(--ok);color:#fff}button.bad{back
 .flag{background:var(--warnbg);color:var(--warn);padding:8px 10px;border-radius:8px;margin:6px 0;font-size:13px}
 .credit{font-size:13px;color:var(--mute);margin:3px 0}
 .msg{margin-top:12px;font-size:13px}.msg.err{color:var(--bad)}.msg.good{color:var(--ok)}
+.pub{margin-top:20px;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}.pub select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit}
+.chk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink)}.chk input{width:auto}
+.preview{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;font:13px/1.4 ui-monospace,monospace;margin:10px 0 0}
 h2{font-size:16px;margin:0 0 4px}.meta{color:var(--mute);font-size:13px}
 @media (max-width:820px){main{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line);max-height:220px}section{grid-template-columns:1fr;padding:16px}video{max-width:300px}}
 </style>
 </head>
 <body>
-<header><h1>Clipper review</h1><span id="counts"></span><span>Nothing is posted from this page.</span></header>
+<header><h1>Clipper review</h1><span id="counts"></span><span>Nothing leaves this computer until you click Upload on a clip you approved.</span></header>
 <main>
 <aside><div class="tabs" role="tablist" id="tabs"></div><div id="list"></div></aside>
 <div id="detail"><div class="empty">Pick a clip.</div></div>
@@ -70,6 +73,29 @@ function load(){
   });
 }
 function field(label,node){return el("div",{},[el("label",{text:label}),node])}
+function publishBox(c,say,busy){
+  var box=el("div",{class:"pub"},[el("h2",{text:"Publish to YouTube"})]);
+  var priv=el("select",{});["private","unlisted","public"].forEach(function(p){var o=el("option",{value:p,text:p});priv.appendChild(o)});priv.value=c.publish_privacy;
+  var syn=el("input",{type:"checkbox"});syn.checked=c.publish_synthetic;
+  var synRow=el("label",{class:"chk"},[syn,el("span",{text:" Mark as altered or synthetic content"})]);
+  var preview=el("pre",{class:"preview"});preview.hidden=true;
+  var go=el("button",{class:"act pri",text:"Upload to YouTube now"});go.hidden=true;
+  var look=el("button",{class:"act",text:"Preview upload"});
+  function body(dry){return {privacy:priv.value,synthetic:syn.checked,dry_run:dry,confirm_public:priv.value==="public"}}
+  function reset(){preview.hidden=true;go.hidden=true}
+  priv.onchange=reset;syn.onchange=reset;
+  look.onclick=function(){busy(true);say("Checking...");post("/api/clips/"+c.id+"/publish",body(true)).then(function(r){
+    var m=r.metadata,sn=m.snippet,st=m.status;
+    preview.textContent="Title: "+sn.title+"\n\n"+sn.description+"\n\nVisibility: "+st.privacyStatus+"\nSynthetic flag: "+st.containsSyntheticMedia+"\nMade for kids: "+st.selfDeclaredMadeForKids;
+    preview.hidden=false;go.hidden=false;say("Nothing has been sent yet. Read it, then upload if it is right.");busy(false)}).catch(function(e){say(e.message,"err");busy(false)})};
+  go.onclick=function(){
+    var ask=priv.value==="public"?"Upload this clip as PUBLIC? Anyone can watch it right away.":"Upload this clip to YouTube as "+priv.value+"?";
+    if(!window.confirm(ask))return;
+    busy(true);say("Uploading. This can take a minute, keep this tab open...");
+    post("/api/clips/"+c.id+"/publish",body(false)).then(function(r){show(c.id).then(function(){var m=document.querySelector(".msg");if(m){m.textContent="Uploaded: "+r.url;m.className="msg good"}})}).catch(function(e){say(e.message,"err");busy(false)})};
+  [el("div",{class:"meta",text:"Needs `clipper auth youtube` once. You see exactly what is sent before anything goes."}),field("Visibility",priv),synRow,el("div",{class:"bar"},[look,go]),preview].forEach(function(n){box.appendChild(n)});
+  return box;
+}
 function show(id){
   return api("/api/clips/"+id).then(function(c){
     var d=$("detail");d.textContent="";
@@ -98,9 +124,10 @@ function show(id){
     if(c.uploaded){info.appendChild(el("div",{class:"meta",text:"uploaded: "+c.uploaded}))}
     c.flags.forEach(function(f){info.appendChild(el("div",{class:"flag",text:f}))});
     var left=el("div",{},[vid]);
+    var pub=c.status==="approved"&&!c.uploaded?publishBox(c,say,busy):null;
     var right=el("div",{},[info,field("Hook (first sentence, spoken)",hook),field("Script (the rest, one sentence per shot in montages)",script),
       field("Title",title),field("Description",desc),field("Hashtags",tags),field("On-screen cards, one per line (one per shot)",cards),
-      field("Note",note),bar,msg,el("label",{text:"Footage and credits"})]);
+      field("Note",note),bar,msg].concat(pub?[pub]:[],[el("label",{text:"Footage and credits"})]));
     c.credits.forEach(function(k){right.appendChild(el("div",{class:"credit",text:k.kind+" "+k.asset_id+" · "+k.seconds+"s · "+k.credit+" · license "+k.license}))});
     d.appendChild(el("section",{},[left,right]));
   }).catch(function(e){$("detail").textContent="";$("detail").appendChild(el("div",{class:"empty",text:e.message}))});

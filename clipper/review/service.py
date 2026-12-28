@@ -60,6 +60,8 @@ class ClipView(BaseModel):
     credits: list[Credit]
     flags: list[str]
     uploaded: str | None = None  # link, once the clip is on YouTube
+    publish_privacy: str = "private"  # the defaults the page offers when uploading
+    publish_synthetic: bool = False
 
 
 def _words(text: str) -> int:
@@ -116,6 +118,7 @@ def clip_view(cfg: Config, engine: Engine, clip_id: int) -> ClipView:
             description=plan.description, hashtags=list(plan.hashtags), cards=list(plan.on_screen_text),
             style_id=plan.style_id, credits=credits, flags=[],
             uploaded=f"https://www.youtube.com/shorts/{up.platform_id}" if up and up.platform_id else None,
+            publish_privacy=cfg.settings.publish.youtube.privacy, publish_synthetic=cfg.settings.publish.youtube.synthetic_media,
         )
     view.flags = _flags(cfg, view, others)
     return view

@@ -79,6 +79,8 @@ uv run clipper review          # opens http://127.0.0.1:8765
 
 The page only listens on your own machine. Approve, reject or edit each clip; edited text is checked against the same rules as written scripts and rendered again.
 
+Once a clip is approved, a **Publish to YouTube** box appears under it (after step 9 below). Choose visibility (private is the default), click **Preview upload** to see exactly what would be sent, then **Upload to YouTube now** and confirm. Nothing is sent before that last click. `clipper publish` does the same from the terminal.
+
 ## 9. Upload to YouTube (optional)
 
 One-time setup in the [Google Cloud console](https://console.cloud.google.com/):

@@ -31,7 +31,7 @@ uv run clipper topics                                    # saved topics with the
 uv run clipper gather --topic 22                         # articles, Creative Commons video, Pexels/Pixabay stock, licenses recorded
 uv run clipper plan --topic 22 --render                  # multi-shot clip from the gathered assets: montage, or text-stock when only stock exists
 uv run clipper run --top 3                              # trends -> gather -> write -> render for the top 3 topics, all left pending
-uv run clipper review                                   # local page (127.0.0.1:8765): watch, edit text, approve or reject
+uv run clipper review                                   # local page (127.0.0.1:8765): watch, edit text, approve or reject, upload to YouTube
 uv run clipper auth youtube                             # sign in to YouTube once (needs YT_CLIENT_ID/SECRET in .env)
 uv run clipper publish --clip 7 --dry-run               # show exactly what would be uploaded; only approved clips can go
 uv run clipper publish --next                           # upload the oldest approved clip (private by default)
