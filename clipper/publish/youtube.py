@@ -226,6 +226,26 @@ def upload_video(token: str, path: Path, metadata: dict, client: httpx.Client) -
         raise PublishError("YouTube accepted the upload but returned no video id; check YouTube Studio before retrying.") from exc
 
 
+def get_stats(video_id: str, client: httpx.Client, *, token: str | None = None, api_key: str | None = None) -> dict:
+    """Views, likes and comments. A bearer token (needs the manage permission) can read any of your videos; an API key
+    can only read public and unlisted ones, so a private video has no numbers through it."""
+    params = {"part": "statistics", "id": video_id}
+    headers = {}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    elif api_key:
+        params["key"] = api_key
+    else:
+        raise PublishError("no way to read numbers: set YT_API_KEY in .env, or sign in with `clipper auth youtube --manage`.")
+    resp = client.get(VIDEOS_URL, params=params, headers=headers)
+    _check(resp, "reading the numbers")
+    items = resp.json().get("items") or []
+    if not items:
+        raise PublishError("YouTube shows no numbers for this video. If it is private, make it unlisted or public, or sign in with `clipper auth youtube --manage`.")
+    st = items[0].get("statistics", {})
+    return {k: int(st[k]) for k in ("viewCount", "likeCount", "commentCount") if k in st}
+
+
 def get_privacy(token: str, video_id: str, client: httpx.Client) -> str:
     return _status(token, video_id, client)["privacyStatus"]
 

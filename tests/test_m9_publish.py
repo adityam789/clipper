@@ -93,7 +93,8 @@ class Google:
                 return httpx.Response(403, json={"error": {"message": "Request had insufficient authentication scopes.",
                                                            "errors": [{"reason": "insufficientPermissions"}]}})
             if request.method == "GET":
-                items = [{"id": "vid123", "status": self.video_status}] if self.video_status else []
+                items = [{"id": "vid123", "status": self.video_status,
+                           "statistics": {"viewCount": "12", "likeCount": "3", "commentCount": "1"}}] if self.video_status else []
                 return httpx.Response(200, json={"items": items})
             if request.method == "PUT":
                 self.video_status = json.loads(request.content)["status"]
@@ -515,3 +516,55 @@ def test_page_reports_visibility_problems_instead_of_failing(cfg, engine, approv
     client, _ = web(cfg, engine)  # never uploaded, no token
     body = client.get(f"/api/clips/{approved}/visibility").json()
     assert body["privacy"] is None and body["can_manage"] is False and "not on YouTube" in body["error"]
+
+
+# --- the Uploaded tab ----------------------------------------------------------------------------
+
+def test_uploaded_clips_move_out_of_approved_into_their_own_queue(cfg, engine, approved):
+    assert service.counts(engine)["approved"] == 1 and service.counts(engine)["uploaded"] == 0
+    uploaded_clip(cfg, engine, approved)
+    assert service.counts(engine) == {"pending": 0, "approved": 0, "rejected": 0, "uploaded": 1}
+    assert service.list_clips(engine, "approved") == []
+    row = service.list_clips(engine, "uploaded")[0]
+    assert row["id"] == approved and row["status"] == "uploaded" and row["uploaded_at"]
+
+
+def test_the_uploads_summary_adds_up(cfg, engine, approved):
+    empty = service.uploads_summary(cfg, engine)
+    assert empty["total"] == 0 and len(empty["per_day"]) == 14 and empty["avg_duration"] == 0
+    uploaded_clip(cfg, engine, approved)
+    s = service.uploads_summary(cfg, engine)
+    assert s["total"] == 1 and s["last_24h"] == 1 and s["quota_used_estimate"] == 1600
+    assert s["per_day"][-1]["count"] == 1 and sum(d["count"] for d in s["per_day"]) == 1
+    assert s["by_mode"] == {"text_stock": 1} and s["footage_seconds_by_license"] == {"pexels": 3.0}
+    assert s["avg_duration"] == 8.0 and s["first_upload"] and s["last_upload"]
+
+
+def test_page_reads_live_numbers_with_the_api_key_when_the_token_is_upload_only(cfg, engine, approved, monkeypatch):
+    uploaded_clip(cfg, engine, approved, manage=False)
+    monkeypatch.setenv("YT_API_KEY", "key-123")
+    client, google = web(cfg, engine)
+    body = client.get(f"/api/clips/{approved}/stats").json()
+    assert body == {"stats": {"viewCount": 12, "likeCount": 3, "commentCount": 1}, "error": None}
+    req = google.requests[-1]
+    assert req.url.params["key"] == "key-123" and "authorization" not in req.headers
+
+
+def test_page_reads_numbers_with_the_token_when_it_may_manage(cfg, engine, approved, monkeypatch):
+    uploaded_clip(cfg, engine, approved)
+    monkeypatch.delenv("YT_API_KEY", raising=False)
+    client, google = web(cfg, engine)
+    assert client.get(f"/api/clips/{approved}/stats").json()["stats"]["viewCount"] == 12
+    assert google.requests[-1].headers["authorization"] == "Bearer access-1" and "key" not in google.requests[-1].url.params
+
+
+def test_numbers_explain_what_is_missing_and_never_echo_the_key(cfg, engine, approved, monkeypatch):
+    uploaded_clip(cfg, engine, approved, manage=False)
+    monkeypatch.delenv("YT_API_KEY", raising=False)
+    client, google = web(cfg, engine)
+    assert "YT_API_KEY" in client.get(f"/api/clips/{approved}/stats").json()["error"]
+    monkeypatch.setenv("YT_API_KEY", "key-123")
+    google.video_status = None  # what an API key sees for a private video
+    err = client.get(f"/api/clips/{approved}/stats").json()["error"]
+    assert "no numbers" in err and "key-123" not in err
+    assert client.get("/api/uploads/summary").json()["total"] == 1

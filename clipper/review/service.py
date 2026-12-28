@@ -8,7 +8,8 @@ against the same rules as written plans (word budget, one sentence per shot, sen
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from collections import Counter
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -68,23 +69,72 @@ def _words(text: str) -> int:
     return len(re.findall(r"[a-z0-9']+", text.lower()))
 
 
+def _uploaded_ids(s: Session) -> set[int]:
+    return set(s.exec(select(Upload.clip_id).where(Upload.platform == "youtube")).all())
+
+
 def counts(engine: Engine) -> dict[str, int]:
     with Session(engine) as s:
-        statuses = s.exec(select(Clip.review_status)).all()
-    return {st: sum(1 for x in statuses if x == st) for st in STATUSES}
+        rows = s.exec(select(Clip.id, Clip.review_status)).all()
+        done = _uploaded_ids(s)
+    out = {st: sum(1 for i, x in rows if x == st and i not in done) for st in STATUSES}
+    out["uploaded"] = sum(1 for i, _ in rows if i in done)
+    return out
 
 
 def list_clips(engine: Engine, status: str | None = None) -> list[dict]:
     """Short rows for the queue, newest first."""
     with Session(engine) as s:
         q = select(Clip, ClipPlan).join(ClipPlan, ClipPlan.id == Clip.plan_id).order_by(Clip.id.desc())
-        if status:
-            q = q.where(Clip.review_status == status)
+        done = {u.clip_id: u for u in s.exec(select(Upload).where(Upload.platform == "youtube")).all()}
+        rows = s.exec(q).all()
+        if status == "uploaded":
+            rows = sorted((r for r in rows if r[0].id in done), key=lambda r: done[r[0].id].posted_at or r[0].created_at, reverse=True)
+        elif status:
+            rows = [r for r in rows if r[0].review_status == status and r[0].id not in done]
         return [
-            {"id": c.id, "status": c.review_status, "title": p.title, "duration": round(c.duration, 1), "mode": p.mode,
-             "created_at": c.created_at.isoformat()}
-            for c, p in s.exec(q).all()
+            {"id": c.id, "status": "uploaded" if c.id in done else c.review_status, "title": p.title,
+             "duration": round(c.duration, 1), "mode": p.mode, "created_at": c.created_at.isoformat(),
+             "uploaded_at": done[c.id].posted_at.isoformat() if c.id in done and done[c.id].posted_at else None}
+            for c, p in rows
         ]
+
+
+def uploads_summary(cfg: Config, engine: Engine, *, today: date | None = None) -> dict:
+    """Numbers for the Uploaded tab, all from our own database (no network)."""
+    today = today or datetime.now().astimezone().date()  # local days, to match the times the page shows
+    limit = cfg.settings.publish.youtube.max_uploads_per_day
+    with Session(engine) as s:
+        ups = s.exec(select(Upload).where(Upload.platform == "youtube")).all()
+        modes: Counter = Counter()
+        styles: Counter = Counter()
+        footage: Counter = Counter()
+        seconds = 0.0
+        for up in ups:
+            clip = s.get(Clip, up.clip_id)
+            plan = s.get(ClipPlan, clip.plan_id) if clip else None
+            if clip is None or plan is None:
+                continue
+            seconds += clip.duration
+            modes[plan.mode] += 1
+            styles[plan.style_id or "default"] += 1
+            for seg in plan.parsed_segments():
+                asset = s.get(Asset, seg.asset_id)
+                if asset is not None:
+                    footage[asset.license] += seg.duration
+    aware = lambda d: d if d.tzinfo else d.replace(tzinfo=timezone.utc)  # noqa: E731
+    stamps = [aware(u.posted_at) for u in ups if u.posted_at]
+    days = [today - timedelta(days=i) for i in range(13, -1, -1)]
+    last24 = sum(1 for t in stamps if t >= datetime.now(timezone.utc) - timedelta(hours=24))
+    return {
+        "total": len(ups), "last_24h": last24, "daily_limit": limit,
+        "quota_used_estimate": last24 * 1600, "quota_daily": 10000,  # an upload costs about 1,600 units
+        "avg_duration": round(seconds / len(ups), 1) if ups else 0, "total_seconds": round(seconds),
+        "per_day": [{"day": d.isoformat(), "count": sum(1 for t in stamps if t.astimezone().date() == d)} for d in days],
+        "by_mode": dict(modes), "by_style": dict(styles),
+        "footage_seconds_by_license": {k: round(v, 1) for k, v in footage.most_common()},
+        "first_upload": min(stamps).isoformat() if stamps else None, "last_upload": max(stamps).isoformat() if stamps else None,
+    }
 
 
 def clip_view(cfg: Config, engine: Engine, clip_id: int) -> ClipView:

@@ -73,6 +73,21 @@ def current_visibility(cfg: Config, engine: Engine, clip_id: int, *, client: htt
             client.close()
 
 
+def video_stats(cfg: Config, engine: Engine, clip_id: int, *, client: httpx.Client | None = None) -> dict:
+    """Live view, like and comment counts for an uploaded clip (1 quota unit). Nothing is stored."""
+    import os
+
+    up = _upload_of(engine, clip_id)
+    own = client is None
+    client = client or httpx.Client(timeout=30.0)
+    try:
+        token = youtube.access_token(cfg, client) if youtube.can_manage(cfg) else None
+        return youtube.get_stats(up.platform_id, client, token=token, api_key=os.environ.get("YT_API_KEY", "").strip() or None)
+    finally:
+        if own:
+            client.close()
+
+
 def set_visibility(cfg: Config, engine: Engine, clip_id: int, privacy: str, *, client: httpx.Client | None = None) -> None:
     """Change an uploaded clip's visibility. Making it more visible needs the clip to still be approved (guard 6);
     making it private is always allowed."""

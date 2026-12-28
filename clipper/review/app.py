@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy.engine import Engine
 
 from clipper.config import Config
-from clipper.publish import PRIVACY, PublishError, current_visibility, publish_clip, set_visibility
+from clipper.publish import PRIVACY, PublishError, current_visibility, publish_clip, set_visibility, video_stats
 from clipper.publish import youtube
 from clipper.review import service
 from clipper.review.page import PAGE
@@ -104,6 +104,21 @@ def create_app(cfg: Config, engine: Engine, *, synth=None, http_client: httpx.Cl
         except httpx.HTTPError as exc:  # network trouble: say which kind, never echo request details
             raise HTTPException(502, f"could not reach YouTube ({exc.__class__.__name__})") from exc
         return done.model_dump(mode="json")
+
+    @app.get("/api/uploads/summary")
+    def uploads_summary() -> dict:
+        return service.uploads_summary(cfg, engine)
+
+    @app.get("/api/clips/{clip_id}/stats")
+    def stats(clip_id: int) -> dict:
+        out = {"stats": None, "error": None}
+        try:
+            out["stats"] = video_stats(cfg, engine, clip_id, client=http_client)
+        except PublishError as exc:
+            out["error"] = str(exc)
+        except httpx.HTTPError as exc:
+            out["error"] = f"could not reach YouTube ({exc.__class__.__name__})"
+        return out
 
     @app.get("/api/clips/{clip_id}/visibility")
     def visibility(clip_id: int) -> dict:

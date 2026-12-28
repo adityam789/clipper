@@ -49,7 +49,7 @@ def clip_id(cfg, engine, topic, article_asset, stock_video):
 # --- the queue ---------------------------------------------------------------------------------
 
 def test_queue_lists_clips_by_status_with_counts(cfg, engine, clip_id):
-    assert service.counts(engine) == {"pending": 1, "approved": 0, "rejected": 0}
+    assert service.counts(engine) == {"pending": 1, "approved": 0, "rejected": 0, "uploaded": 0}
     rows = service.list_clips(engine, "pending")
     assert [r["id"] for r in rows] == [clip_id] and rows[0]["title"] == GOOD["title"] and rows[0]["mode"] == "text_stock"
     assert service.list_clips(engine, "approved") == [] and len(service.list_clips(engine)) == 1
@@ -140,7 +140,7 @@ def test_edit_and_rerender_replaces_the_clip(cfg, engine, clip_id):
     assert old.status == "rejected" and old.note == f"replaced by clip {new_id} after an edit"
     fresh = service.clip_view(cfg, engine, new_id)
     assert fresh.status == "pending" and fresh.file_exists and fresh.hook == EDIT.hook
-    assert service.counts(engine) == {"pending": 1, "approved": 0, "rejected": 1}
+    assert service.counts(engine) == {"pending": 1, "approved": 0, "rejected": 1, "uploaded": 0}
 
 
 def test_a_replacement_does_not_hit_the_daily_cap(cfg, engine, clip_id):
